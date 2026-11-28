@@ -29,7 +29,7 @@ from core.load_quantification import compute_set_load_bundle
 from core.quality_control import evaluate_calibration_quality
 from core.video_io import temporary_video_file
 from ui.calibration_qc import render_qc_save_gate, render_quality_diagnostic_card
-from ui.theme import render_html
+from ui.theme import lucide_icon, render_html
 
 
 def _find_previous_exercise_log(
@@ -167,7 +167,7 @@ def _render_post_save_feedback_banner() -> None:
     comp = last_set.get("comparison")
 
     if comp is None:
-        comp_badge = '<span class="badge-cyan">1ère référence</span>'
+        comp_badge = '<span class="badge-gold">1ère référence (PR)</span>'
         comp_txt = f"Première séance enregistrée sur <b>{safe_exo}</b> pour {safe_ath}."
     else:
         d_tut = float(comp.get("delta_tut", 0.0))
@@ -176,7 +176,7 @@ def _render_post_save_feedback_banner() -> None:
         prev_reps = int(comp.get("prev_reps", 0))
         if is_dyn and (cur_reps > 0 or prev_reps > 0):
             if d_reps > 0:
-                comp_badge = f'<span class="badge-lime cali-tabular">+{d_reps} rep(s)</span>'
+                comp_badge = f'<span class="badge-gold cali-tabular">PR +{d_reps} rep(s)</span>'
             elif d_reps < 0:
                 comp_badge = f'<span class="badge-amber cali-tabular">{d_reps} rep(s)</span>'
             else:
@@ -188,11 +188,11 @@ def _render_post_save_feedback_banner() -> None:
             )
         else:
             if d_tut > 0.05:
-                comp_badge = f'<span class="badge-lime cali-tabular">+{d_tut:.1f}s</span>'
+                comp_badge = f'<span class="badge-gold cali-tabular">PR +{d_tut:.1f}s</span>'
             elif d_tut < -0.05:
                 comp_badge = f'<span class="badge-amber cali-tabular">{d_tut:.1f}s</span>'
             else:
-                comp_badge = '<span class="badge-cyan cali-tabular">= Temps</span>'
+                comp_badge = '<span class="badge-cyan cali-tabular">= TUT</span>'
             comp_txt = (
                 f"Comparaison vs séance précédente : <b class='cali-tabular'>{cur_tut:.1f}s</b> "
                 f"contre <b class='cali-tabular'>{prev_tut:.1f}s</b>."
@@ -200,21 +200,21 @@ def _render_post_save_feedback_banner() -> None:
 
     lest_part = f" • Lest {cur_lest:.1f} kg" if cur_lest > 0 else ""
     summary_line = (
-        f"{cur_reps} reps • {cur_tut:.1f}s{lest_part} • Effort {cur_rpe:.1f}/10"
+        f"{cur_reps} reps • {cur_tut:.1f}s{lest_part} • RPE {cur_rpe:.1f}"
         if is_dyn else
-        f"{cur_tut:.1f}s sous tension{lest_part} • Effort {cur_rpe:.1f}/10"
+        f"{cur_tut:.1f}s TUT{lest_part} • RPE {cur_rpe:.1f}"
     )
 
     render_html(f"""
         <div class="cali-card-accent" style="padding:11px 13px; margin:0.4rem 0 0.7rem 0;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                <span style="font-size:0.86rem; font-weight:800; color:#F8FAFC;">
+                <span style="font-size:0.86rem; font-weight:700; color:#F4F4F6;">
                     {safe_exo} • {safe_ath} <span class="badge-cyan cali-tabular" style="margin-left:4px;">Série #{rep_cnt}</span>
                 </span>
                 {comp_badge}
             </div>
-            <div style="font-size:0.8rem; color:#CBD5E1; margin-top:5px; line-height:1.4;">{comp_txt}</div>
-            <div class="cali-tabular" style="font-size:0.74rem; color:#94A3B8; margin-top:4px; font-family:'JetBrains Mono',monospace;">{html.escape(summary_line)}</div>
+            <div style="font-size:0.8rem; color:#8E8E98; margin-top:5px; line-height:1.4;">{comp_txt}</div>
+            <div class="cali-tabular" style="font-size:0.74rem; color:#F4F4F6; margin-top:4px; font-family:'JetBrains Mono',monospace;">{html.escape(summary_line)}</div>
         </div>
     """)
 
@@ -277,13 +277,13 @@ def _render_live_stopwatch_display(sw: dict) -> None:
         <!DOCTYPE html>
         <html>
         <head>
-        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700&family=JetBrains+Mono:wght@800&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
         <style>
-            html, body {{ margin: 0; padding: 0; background: transparent; font-family: 'Plus Jakarta Sans', sans-serif; overflow: hidden; }}
+            html, body {{ margin: 0; padding: 0; background: transparent; font-family: 'Inter', sans-serif; overflow: hidden; }}
             .wrap {{ text-align: center; padding: 2px 0; }}
-            .sub {{ font-size: 11px; color: #34D399; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }}
-            .timer {{ font-family: 'JetBrains Mono', monospace; font-size: 36px; font-weight: 800; color: #10B981; line-height: 1.1; }}
-            .unit {{ font-size: 16px; color: #94A3B8; margin-left: 2px; }}
+            .sub {{ font-size: 11px; color: #FF5500; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }}
+            .timer {{ font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 36px; font-weight: 700; color: #F4F4F6; line-height: 1.1; }}
+            .unit {{ font-size: 16px; color: #8E8E98; margin-left: 2px; }}
         </style>
         </head>
         <body>
@@ -478,7 +478,7 @@ def render_tab_studio() -> None:
                     m_reps = st.number_input("Répétitions :", min_value=0, max_value=200, value=0, step=1)
                 with mn2:
                     m_lest = st.number_input("Lest additionnel (kg) :", min_value=0.0, max_value=200.0, value=float(manual_sw.get("added_load_kg", 0.0)), step=1.25)
-                m_rpe = st.slider("Effort ressenti (1–10) :", min_value=1.0, max_value=10.0, value=7.5, step=0.5)
+                m_rpe = st.slider("RPE (1–10) :", min_value=1.0, max_value=10.0, value=7.5, step=0.5)
                 if st.form_submit_button("Enregistrer la séance", type="primary", use_container_width=True):
                     if m_tut <= 0 and m_reps <= 0:
                         st.warning("Indiquez un temps sous tension > 0 s ou au moins 1 répétition.")
@@ -614,109 +614,122 @@ def render_tab_studio() -> None:
         det_drift = str(bio_cur.get("drift", "Stable")).replace("⚠️ Repli secours", "Estimation rapide").replace("Repli secours", "Estimation rapide")
 
         render_html(f"""
-            <div class="cali-card" style="padding: 12px 14px; margin-bottom: 0.75rem; border-color: rgba(148,163,184,0.14);">
+            <div class="cali-card" style="padding: 12px 14px; margin-bottom: 0.75rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                    <span style="font-size:0.95rem; font-weight:800; color:#F8FAFC;">{det_exo}</span>
+                    <span style="font-size:0.9rem; font-weight:600; letter-spacing:0.04em; text-transform:uppercase; color:#F4F4F6;">{det_exo}</span>
                     <span class="badge-cyan">{det_type_lbl}</span>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center;">
-                    <div style="background:rgba(255,255,255,0.03); border-radius:9px; padding:7px 4px;">
-                        <div style="font-size:0.64rem; color:#94A3B8; font-weight:700; text-transform:uppercase;">Temps sous tension</div>
-                        <div class="cali-tabular" style="font-size:1.12rem; font-weight:800; color:#00E5FF; font-family:'JetBrains Mono',monospace;">{det_tut:.2f} s</div>
+                    <div style="background:#0E0E10; border:1px solid #2A2A32; border-radius:4px; padding:7px 4px;">
+                        <div style="font-size:0.62rem; color:#8E8E98; font-weight:600; letter-spacing:0.05em; text-transform:uppercase;">{"TUT effectif" if u_role == "coach" else "Temps"}</div>
+                        <div class="cali-tabular" style="font-size:1.12rem; font-weight:700; color:#FF5500; font-family:'JetBrains Mono',monospace;">{det_tut:.2f} s</div>
                     </div>
-                    <div style="background:rgba(255,255,255,0.03); border-radius:9px; padding:7px 4px;">
-                        <div style="font-size:0.64rem; color:#94A3B8; font-weight:700; text-transform:uppercase;">Répétitions</div>
-                        <div class="cali-tabular" style="font-size:1.12rem; font-weight:800; color:#34D399; font-family:'JetBrains Mono',monospace;">{det_reps}</div>
+                    <div style="background:#0E0E10; border:1px solid #2A2A32; border-radius:4px; padding:7px 4px;">
+                        <div style="font-size:0.62rem; color:#8E8E98; font-weight:600; letter-spacing:0.05em; text-transform:uppercase;">Répétitions</div>
+                        <div class="cali-tabular" style="font-size:1.12rem; font-weight:700; color:#F4F4F6; font-family:'JetBrains Mono',monospace;">{det_reps}</div>
                     </div>
-                    <div style="background:rgba(255,255,255,0.03); border-radius:9px; padding:7px 4px;">
-                        <div style="font-size:0.64rem; color:#94A3B8; font-weight:700; text-transform:uppercase;">Observation</div>
-                        <div style="font-size:0.74rem; font-weight:700; color:#E2E8F0; line-height:1.25;">{det_drift}</div>
+                    <div style="background:#0E0E10; border:1px solid #2A2A32; border-radius:4px; padding:7px 4px;">
+                        <div style="font-size:0.62rem; color:#8E8E98; font-weight:600; letter-spacing:0.05em; text-transform:uppercase;">Observation</div>
+                        <div style="font-size:0.74rem; font-weight:600; color:#F4F4F6; line-height:1.25;">{det_drift}</div>
                     </div>
                 </div>
             </div>
         """)
 
-        _render_intra_set_fatigue_panel(bio_cur, current_fname)
+        if u_role == "coach":
+            _render_intra_set_fatigue_panel(bio_cur, current_fname)
 
-        kin = bio_cur.get("kinematics")
-        ev = bio_cur.get("evaluation") or {}
-        seg = bio_cur.get("segmentation") or {}
-        effort_w = seg.get("effort_window") or {}
+            kin = bio_cur.get("kinematics")
+            ev = bio_cur.get("evaluation") or {}
+            seg = bio_cur.get("segmentation") or {}
+            effort_w = seg.get("effort_window") or {}
 
-        with st.expander("Détail des courbes articulaires & figures de référence", expanded=False):
-            try:
-                import plotly.graph_objects as go
-                has_plotly = True
-            except ImportError:
-                has_plotly = False
-            if kin and has_plotly:
-                t_ser = kin["timestamps"]
-                filt_features = kin.get("features_filtered") or {}
-                is_iso = bio_cur.get("type") == "isometric"
+            with st.expander("Détail des courbes articulaires & figures de référence", expanded=False):
+                try:
+                    import plotly.graph_objects as go
+                    has_plotly = True
+                except ImportError:
+                    has_plotly = False
+                if kin and has_plotly:
+                    t_ser = kin["timestamps"]
+                    filt_features = kin.get("features_filtered") or {}
+                    is_iso = bio_cur.get("type") == "isometric"
 
-                fig_3d = go.Figure()
-                if "elbow_angle" in filt_features:
-                    fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["elbow_angle"], mode="lines", name="Coude (°)", line=dict(color="#00E5FF", width=2.5)))
-                if "shoulder_flexion" in filt_features:
-                    fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["shoulder_flexion"], mode="lines", name="Épaule (°)", line=dict(color="#F59E0B", width=2.0)))
-                if "trunk_inclination" in filt_features:
-                    fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["trunk_inclination"], mode="lines", name="Buste (°)", line=dict(color="#10B981", width=1.8, dash="dot")))
+                    fig_3d = go.Figure()
+                    if "elbow_angle" in filt_features:
+                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["elbow_angle"], mode="lines", name="Coude (°)", line=dict(color="#FF5500", width=2.0)))
+                    if "shoulder_flexion" in filt_features:
+                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["shoulder_flexion"], mode="lines", name="Épaule (°)", line=dict(color="#8E8E98", width=2.0)))
+                    if "trunk_inclination" in filt_features:
+                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["trunk_inclination"], mode="lines", name="Buste (°)", line=dict(color="#F4F4F6", width=1.6, dash="dot")))
 
-                if is_iso:
-                    for hb in ev.get("hold_blocks", []):
-                        fig_3d.add_vrect(x0=hb["start_time"], x1=hb["end_time"], fillcolor="rgba(16,185,129,0.2)", layer="below", line_width=0)
-                else:
-                    for rep in ev.get("reps_details", []):
-                        fig_3d.add_vrect(x0=rep["start_time"], x1=rep["end_time"], fillcolor="rgba(0,229,255,0.15)", layer="below", line_width=0)
+                    if is_iso:
+                        for hb in ev.get("hold_blocks", []):
+                            fig_3d.add_vrect(x0=hb["start_time"], x1=hb["end_time"], fillcolor="rgba(255,85,0,0.08)", layer="below", line_width=0)
+                    else:
+                        for rep in ev.get("reps_details", []):
+                            fig_3d.add_vrect(x0=rep["start_time"], x1=rep["end_time"], fillcolor="rgba(142,142,152,0.10)", layer="below", line_width=0)
 
-                fig_3d.update_layout(
-                    title="Angles articulaires (°)",
-                    xaxis_title="Temps (s)",
-                    yaxis_title="Degrés (°)",
-                    paper_bgcolor="rgba(13,18,30,0.6)",
-                    plot_bgcolor="rgba(13,18,30,0.6)",
-                    font=dict(color="#F8FAFC"),
-                    margin=dict(l=20, r=14, t=35, b=28),
-                    height=240,
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                )
-                st.plotly_chart(fig_3d, use_container_width=True)
+                    fig_3d.update_layout(
+                        title=dict(text="ANGLES ARTICULAIRES (°)", font=dict(family="Inter, sans-serif", size=12, color="#F4F4F6")),
+                        xaxis=dict(
+                            title="Temps (s)",
+                            showgrid=False,
+                            linecolor="#2A2A32",
+                            tickfont=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
+                            title_font=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
+                        ),
+                        yaxis=dict(
+                            title="Degrés (°)",
+                            gridcolor="#222228",
+                            linecolor="#2A2A32",
+                            tickfont=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
+                            title_font=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
+                        ),
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        plot_bgcolor="rgba(0,0,0,0)",
+                        font=dict(family="JetBrains Mono, monospace", color="#8E8E98"),
+                        margin=dict(l=20, r=14, t=36, b=28),
+                        height=235,
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(family="Inter, sans-serif", size=11, color="#F4F4F6")),
+                    )
+                    st.plotly_chart(fig_3d, use_container_width=True)
 
-            if u_role == "coach" and kin and seg and "effort_window" in seg:
-                render_html("<hr style='border:0; border-top:1px solid rgba(148,163,184,0.14); margin:8px 0;'>")
-                user_cam_view = st.selectbox("Angle de vue :", VALID_CAMERA_VIEWS, key=f"sel_cam_add_{current_fname}")
-                qc_studio = evaluate_calibration_quality(
-                    kinematics=kin,
-                    segmentation=seg,
-                    camera_view=user_cam_view,
-                    exo_type=bio_cur.get("type", "isometric"),
-                    exercise_name=det_exo,
-                )
-                render_quality_diagnostic_card(qc_studio, compact=True)
-                clicked_b, qc_ack_b = render_qc_save_gate(
-                    report=qc_studio,
-                    save_button_key=f"btn_add_to_base_{current_fname}",
-                    confirm_checkbox_key=f"chk_studio_qc_{current_fname}_{user_cam_view}",
-                    button_label="Enregistrer comme figure de référence",
-                )
-                if clicked_b:
-                    means_v, stds_v = compute_active_feature_vectors(kin, effort_w)
-                    ok_b, msg_b = save_calibrated_slot(
-                        exercise_name=det_exo,
+                if kin and seg and "effort_window" in seg:
+                    render_html("<hr style='border:0; border-top:1px solid #2A2A32; margin:8px 0;'>")
+                    user_cam_view = st.selectbox("Angle de vue :", VALID_CAMERA_VIEWS, key=f"sel_cam_add_{current_fname}")
+                    qc_studio = evaluate_calibration_quality(
+                        kinematics=kin,
+                        segmentation=seg,
                         camera_view=user_cam_view,
                         exo_type=bio_cur.get("type", "isometric"),
-                        mean_features=means_v.tolist(),
-                        std_features=stds_v.tolist(),
-                        user=curr_u,
-                        is_shared=False,
-                        quality_report=qc_studio,
-                        qc_confirmed_warning=qc_ack_b,
+                        exercise_name=det_exo,
                     )
-                    if ok_b:
-                        st.success(f"{det_exo} ({user_cam_view}) enregistré.")
-                        st.rerun()
-                    else:
-                        st.error(msg_b)
+                    render_quality_diagnostic_card(qc_studio, compact=True)
+                    clicked_b, qc_ack_b = render_qc_save_gate(
+                        report=qc_studio,
+                        save_button_key=f"btn_add_to_base_{current_fname}",
+                        confirm_checkbox_key=f"chk_studio_qc_{current_fname}_{user_cam_view}",
+                        button_label="Enregistrer comme figure de référence",
+                    )
+                    if clicked_b:
+                        means_v, stds_v = compute_active_feature_vectors(kin, effort_w)
+                        ok_b, msg_b = save_calibrated_slot(
+                            exercise_name=det_exo,
+                            camera_view=user_cam_view,
+                            exo_type=bio_cur.get("type", "isometric"),
+                            mean_features=means_v.tolist(),
+                            std_features=stds_v.tolist(),
+                            user=curr_u,
+                            is_shared=False,
+                            quality_report=qc_studio,
+                            qc_confirmed_warning=qc_ack_b,
+                        )
+                        if ok_b:
+                            st.success(f"{det_exo} ({user_cam_view}) enregistré.")
+                            st.rerun()
+                        else:
+                            st.error(msg_b)
 
     # ==========================================================================
     # VALIDATION DE LA SÉANCE
@@ -764,14 +777,15 @@ def render_tab_studio() -> None:
 
         c_num1, c_num2, c_num3 = st.columns(3)
         with c_num1:
-            val_tut = st.number_input("Temps sous tension (s) :", min_value=0.0, max_value=3600.0, value=round(float(sw.get("tst_val", 0.0)), 2), step=0.5)
+            val_tut = st.number_input("TUT effectif (s) :" if u_role == "coach" else "Temps sous tension (s) :", min_value=0.0, max_value=3600.0, value=round(float(sw.get("tst_val", 0.0)), 2), step=0.5)
         with c_num2:
             val_reps = st.number_input("Répétitions :", min_value=0, max_value=200, value=int(sw.get("reps", 0)), step=1)
         with c_num3:
             val_lest = st.number_input("Lest (kg) :", min_value=0.0, max_value=200.0, value=float(sw.get("added_load_kg", 0.0)), step=1.25)
 
         bw_ref = float(target_ath_obj.get("bodyweight_kg", 70.0) or 70.0)
-        rpe_score = st.slider(f"Effort ressenti (1–10) • Poids {bw_ref:.0f} kg :", min_value=1.0, max_value=10.0, value=float(sw.get("rpe", 7.5)), step=0.5)
+        rpe_lbl = f"RPE (1–10) • Poids {bw_ref:.0f} kg :" if u_role == "coach" else "RPE (1–10) :"
+        rpe_score = st.slider(rpe_lbl, min_value=1.0, max_value=10.0, value=float(sw.get("rpe", 7.5)), step=0.5)
 
         preview_bundle = compute_set_load_bundle(
             exercise=val_exo,
@@ -784,14 +798,19 @@ def render_tab_studio() -> None:
         )
 
         pondered_badge = (
-            f'<span>Volume pondéré : <b class="cali-tabular" style="color:#34D399;font-family:\'JetBrains Mono\',monospace;">{preview_bundle["external_load_au"]:.1f}</b></span>'
-            if float(val_lest or 0.0) > 0.0 else ""
+            f'<span>Volume pondéré : <b class="cali-tabular" style="color:#F4F4F6;font-family:\'JetBrains Mono\',monospace;">{preview_bundle["external_load_au"]:.1f}</b></span>'
+            if (u_role == "coach" and float(val_lest or 0.0) > 0.0) else ""
+        )
+        srpe_span = (
+            f'<span>Charge sRPE : <b class="cali-tabular" style="color:#FF5500;font-family:\'JetBrains Mono\',monospace;">{preview_bundle["srpe_load"]:.1f}</b></span>'
+            if u_role == "coach" else
+            f'<span>RPE : <b class="cali-tabular" style="color:#FF5500;font-family:\'JetBrains Mono\',monospace;">{rpe_score:.1f}/10</b></span>'
         )
         render_html(f"""
-            <div style="background:rgba(0,229,255,0.08);border:1px solid rgba(0,229,255,0.22);border-radius:10px;padding:8px 10px;margin:4px 0 8px 0;font-size:0.78rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-                <span>Temps sous tension : <b class="cali-tabular" style="color:#00E5FF;font-family:'JetBrains Mono',monospace;">{val_tut:.1f} s</b></span>
+            <div style="background:#0E0E10;border:1px solid #2A2A32;border-radius:5px;padding:8px 10px;margin:4px 0 8px 0;font-size:0.78rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#8E8E98;">
+                <span>{"TUT" if u_role == "coach" else "Temps"} : <b class="cali-tabular" style="color:#F4F4F6;font-family:'JetBrains Mono',monospace;">{val_tut:.1f} s</b></span>
                 {pondered_badge}
-                <span>Charge ressentie : <b class="cali-tabular" style="color:#FBBF24;font-family:'JetBrains Mono',monospace;">{preview_bundle['srpe_load']:.1f}</b></span>
+                {srpe_span}
             </div>
         """)
 

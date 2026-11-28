@@ -15,7 +15,7 @@ from core.database import (
     logout_user_from_session,
     register_user_sql,
 )
-from ui.theme import render_html
+from ui.theme import lucide_icon, render_html
 
 
 def _get_invite_code_from_query() -> str:
@@ -30,68 +30,81 @@ def _get_invite_code_from_query() -> str:
 
 
 def render_landing_page() -> None:
-    """Affiche l'écran d'accueil épuré avec bénéfices concrets pour le coach et l'athlète."""
+    """Affiche l'écran d'accueil mat en télémétrie sportive pour coachs et athlètes."""
     curr_u = st.session_state.get("current_user")
     counts = get_scoped_athlete_counts(curr_u) if curr_u else {"figures": 9, "sessions": 0, "athletes": 0}
     badge_stat = (
         f"Espace actif • {counts['figures']} figures • {counts['sessions']} séances"
         if curr_u else
-        "Suivi sportif • Coachs & Athlètes"
+        "Télémétrie d'entraînement • Coach & Athlète"
     )
 
     render_html(f"""
-        <div style="text-align: center; margin-top: 1.1rem; margin-bottom: 1.65rem;">
-            <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.24); border-radius: 9999px; padding: 5px 14px; margin-bottom: 0.9rem;">
-                <span style="width: 7px; height: 7px; border-radius: 50%; background: #10B981; box-shadow: 0 0 8px #10B981; display: inline-block;"></span>
-                <span style="color: #00E5FF; font-weight: 700; font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase;">
+        <div style="text-align: center; margin-top: 1.2rem; margin-bottom: 1.65rem;">
+            <div style="display: inline-flex; align-items: center; gap: 8px; background: #16161A; border: 1px solid #2A2A32; border-radius: 4px; padding: 4px 12px; margin-bottom: 0.95rem;">
+                <span style="width: 6px; height: 6px; border-radius: 50%; background: #FF5500; display: inline-block;"></span>
+                <span class="cali-tabular" style="color: #8E8E98; font-weight: 600; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;">
                     {badge_stat}
                 </span>
             </div>
-            <h1 style="font-size: clamp(2rem, 6vw, 2.8rem); font-weight: 800; letter-spacing: -0.03em; margin: 0 0 0.55rem 0; line-height: 1.1; color: #F8FAFC;">
+            <h1 style="font-size: clamp(2rem, 6vw, 2.75rem); font-weight: 700; letter-spacing: 0.06em; margin: 0 0 0.55rem 0; line-height: 1.1; color: #F4F4F6;">
                 CALIPERF
             </h1>
-            <p style="color: #94A3B8; font-size: 0.96rem; max-width: 520px; margin: 0 auto; line-height: 1.55;">
-                Suivez les séries de vos athlètes, chronométrez vos vidéos automatiquement et adaptez l'entraînement à la fatigue du moment.
+            <p style="color: #8E8E98; font-size: 0.94rem; max-width: 520px; margin: 0 auto; line-height: 1.55;">
+                Suivi de charge, mesure du temps sous tension par vidéo et contrôle du ratio de charge d'une semaine à l'autre.
             </p>
         </div>
     """)
 
+    ico_vid = lucide_icon("video", color="#F4F4F6", size=18)
+    ico_tim = lucide_icon("timer", color="#F4F4F6", size=18)
+    ico_bar = lucide_icon("bar-chart-2", color="#F4F4F6", size=18)
+
     col_p1, col_p2, col_p3 = st.columns(3)
     with col_p1:
-        render_html("""
-            <div class="cali-card" style="text-align: center; padding: 1.15rem 0.95rem; margin-bottom: 0.8rem;">
-                <div style="font-size: 0.94rem; font-weight: 800; color: #F8FAFC;">Chronométrage vidéo</div>
-                <p style="font-size: 0.8rem; color: #94A3B8; margin: 6px 0 0 0; line-height: 1.45;">
-                    Mesurez automatiquement le temps sous tension et comptez les répétitions depuis chaque vidéo.
+        render_html(f"""
+            <div class="cali-card" style="text-align: left; padding: 1.05rem; margin-bottom: 0.8rem;">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    {ico_vid}
+                    <span style="font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #F4F4F6;">Analyse vidéo</span>
+                </div>
+                <p style="font-size: 0.8rem; color: #8E8E98; margin: 0; line-height: 1.45;">
+                    Mesure automatique du temps sous tension (TUT), comptage des répétitions et dérive technique.
                 </p>
             </div>
         """)
     with col_p2:
-        render_html("""
-            <div class="cali-card" style="text-align: center; padding: 1.15rem 0.95rem; margin-bottom: 0.8rem;">
-                <div style="font-size: 0.94rem; font-weight: 800; color: #F8FAFC;">Suivi des séries & lest</div>
-                <p style="font-size: 0.8rem; color: #94A3B8; margin: 6px 0 0 0; line-height: 1.45;">
-                    Enregistrez vos séries, conservez le dernier lest utilisé et comparez chaque passage au précédent.
+        render_html(f"""
+            <div class="cali-card" style="text-align: left; padding: 1.05rem; margin-bottom: 0.8rem;">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    {ico_tim}
+                    <span style="font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #F4F4F6;">Séries, lest & RPE</span>
+                </div>
+                <p style="font-size: 0.8rem; color: #8E8E98; margin: 0; line-height: 1.45;">
+                    Journalisation rapide avec rappel du dernier lest, RPE et comparaison directe à la séance précédente.
                 </p>
             </div>
         """)
     with col_p3:
-        render_html("""
-            <div class="cali-card" style="text-align: center; padding: 1.15rem 0.95rem; margin-bottom: 0.8rem;">
-                <div style="font-size: 0.94rem; font-weight: 800; color: #F8FAFC;">Gestion de la fatigue</div>
-                <p style="font-size: 0.8rem; color: #94A3B8; margin: 6px 0 0 0; line-height: 1.45;">
-                    Comparez la charge des 7 derniers jours à l'habitude du mois et exportez vos bilans PDF.
+        render_html(f"""
+            <div class="cali-card" style="text-align: left; padding: 1.05rem; margin-bottom: 0.8rem;">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    {ico_bar}
+                    <span style="font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #F4F4F6;">Ratio de charge</span>
+                </div>
+                <p style="font-size: 0.8rem; color: #8E8E98; margin: 0; line-height: 1.45;">
+                    Suivi 7j / 28j, volume hebdomadaire, bilans PDF et gestion multi-athlètes dédiée aux coachs.
                 </p>
             </div>
         """)
 
     render_html("""
-        <div class="cali-card-accent" style="text-align: center; padding: 1.45rem 1.2rem; margin-top: 0.45rem;">
-            <h3 style="margin: 0 0 0.35rem 0; font-size: 1.2rem; font-weight: 800; color: #F8FAFC;">
-                Prêt pour la séance ?
+        <div class="cali-card-accent" style="text-align: left; padding: 1.25rem 1.15rem; margin-top: 0.35rem;">
+            <h3 style="margin: 0 0 0.3rem 0; font-size: 1rem; font-weight: 600; letter-spacing: 0.06em; color: #F4F4F6;">
+                Prêt pour la séance
             </h3>
-            <p style="margin: 0 0 0.15rem 0; font-size: 0.88rem; color: #94A3B8; line-height: 1.45;">
-                Analysez vos vidéos d'entraînement, suivez chaque élève individuellement et ajustez le volume en un coup d'œil.
+            <p style="margin: 0; font-size: 0.86rem; color: #8E8E98; line-height: 1.45;">
+                Analysez vos séries au parc ou en salle et ajustez la charge d'entraînement avec précision.
             </p>
         </div>
     """)
@@ -110,8 +123,8 @@ def render_landing_page() -> None:
             st.rerun()
 
     render_html("""
-        <div style="text-align: center; color: #64748B; font-size: 0.74rem; margin-top: 1.8rem; letter-spacing: 0.03em;">
-            CaliPerf • Suivi d'entraînement & Analyse vidéo
+        <div style="text-align: center; color: #686872; font-size: 0.72rem; margin-top: 1.6rem; letter-spacing: 0.06em; text-transform: uppercase;">
+            CaliPerf • Télémétrie sportive
         </div>
     """)
 
@@ -120,11 +133,11 @@ def render_auth_portal() -> None:
     """Affiche le portail de connexion et d'inscription."""
     render_html("""
         <div style="text-align: center; margin-top: 0.8rem; margin-bottom: 1.3rem;">
-            <h2 style="font-size: 1.8rem; font-weight: 800; letter-spacing: -0.025em; margin: 0 0 0.35rem 0; color: #F8FAFC;">
+            <h2 style="font-size: 1.55rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin: 0 0 0.35rem 0; color: #F4F4F6;">
                 Espace Membres CaliPerf
             </h2>
-            <p style="color: #94A3B8; font-size: 0.88rem; max-width: 460px; margin: 0 auto;">
-                Connectez-vous à votre espace Coach ou Athlète pour retrouver vos séances et vos élèves.
+            <p style="color: #8E8E98; font-size: 0.86rem; max-width: 460px; margin: 0 auto;">
+                Connectez-vous à votre espace Coach ou Athlète.
             </p>
         </div>
     """)

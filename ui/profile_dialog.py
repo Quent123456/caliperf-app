@@ -25,8 +25,8 @@ from ui.theme import render_html
 
 def _get_role_description(role: str) -> str:
     if normalize_role(role) == "coach":
-        return "Coach CaliPerf : gestion de vos figures de référence, suivi de vos athlètes et charge d'entraînement."
-    return "Élève CaliPerf : suivi de vos séances, analyse vidéo sur les figures de votre coach et exports."
+        return "Coach CaliPerf : gestion de vos figures de référence, suivi de vos athlètes, RPE et ratio de charge."
+    return "Élève CaliPerf : suivi de vos séances, chronométrage vidéo et progression."
 
 
 def _rerun_app() -> None:
@@ -51,16 +51,16 @@ def _build_profile_content() -> None:
     u_created = str(user_rec.get("created_at", "—"))
     u_bw = float(user_rec.get("bodyweight_kg", 70.0) or 70.0)
     u_invite = user_rec.get("invite_code") or ""
-    role_label, role_badge_cls, role_icon = get_role_badge_info(u_role, u_username)
+    role_label, role_badge_cls, _ = get_role_badge_info(u_role, u_username)
 
     counts = get_scoped_athlete_counts(user_rec)
-    avatar_big = render_avatar_html(u_avatar, u_full, size=76)
+    avatar_big = render_avatar_html(u_avatar, u_full, size=72)
     safe_full = html.escape(u_full)
     safe_user = html.escape(u_username)
     role_desc = html.escape(_get_role_description(u_role))
 
     invite_line = (
-        f'<br>🔑 <b>Code d\'invitation Coach :</b> <span style="font-family:\'JetBrains Mono\',monospace;color:#00E5FF;font-weight:800;">{html.escape(u_invite)}</span>'
+        f'<br><b>Code invitation Coach :</b> <span class="cali-tabular" style="font-family:\'JetBrains Mono\',monospace;color:#FF5500;font-weight:700;">{html.escape(u_invite)}</span>'
         if u_role == "coach" and u_invite else ""
     )
 
@@ -68,18 +68,18 @@ def _build_profile_content() -> None:
         <div class="cali-card-accent" style="display:flex;align-items:center;gap:14px;padding:1rem;margin-bottom:0.9rem;">
             <div style="flex-shrink:0;">{avatar_big}</div>
             <div style="min-width:0;flex:1;">
-                <h3 style="margin:0;font-size:1.15rem;font-weight:800;color:#F8FAFC;line-height:1.2;">{safe_full}</h3>
-                <div style="font-size:0.78rem;color:#94A3B8;margin:2px 0 6px 0;">@{safe_user} • PDC {u_bw:.1f} kg • Membre depuis {html.escape(u_created)}</div>
-                <span class="{role_badge_cls}">{role_icon} {role_label}</span>
+                <h3 style="margin:0;font-size:1.05rem;font-weight:700;color:#F4F4F6;line-height:1.2;">{safe_full}</h3>
+                <div class="cali-tabular" style="font-size:0.78rem;color:#8E8E98;margin:3px 0 6px 0;">@{safe_user} • {u_bw:.1f} kg • Membre depuis {html.escape(u_created)}</div>
+                <span class="{role_badge_cls}">{html.escape(role_label)}</span>
             </div>
         </div>
     """)
 
     render_html(f"""
-        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;padding:10px 12px;margin-bottom:0.9rem;font-size:0.82rem;color:#CBD5E1;line-height:1.45;">
+        <div style="background:#16161A;border:1px solid #2A2A32;border-radius:6px;padding:10px 12px;margin-bottom:0.9rem;font-size:0.82rem;color:#F4F4F6;line-height:1.45;">
             <b>Statut du compte :</b> {role_desc}<br>
-            <span style="color:#00E5FF;font-weight:700;">📐 {counts['figures']} figure(s)</span> •
-            <span style="color:#34D399;font-weight:700;">📊 {counts['sessions']} séance(s)</span>
+            <span class="cali-tabular" style="color:#F4F4F6;font-weight:700;">{counts['figures']} figure(s)</span> •
+            <span class="cali-tabular" style="color:#FF5500;font-weight:700;">{counts['sessions']} séance(s)</span>
             {invite_line}
         </div>
     """)
@@ -87,11 +87,11 @@ def _build_profile_content() -> None:
     if u_role == "athlete":
         coach_obj = get_user_by_id(int(user_rec["coach_id"])) if user_rec.get("coach_id") else None
         if coach_obj:
-            st.info(f"🏋️ Rattaché au coach : **{coach_obj['full_name']}** (@{coach_obj['username']})")
+            st.info(f"Rattaché au coach : **{coach_obj['full_name']}** (@{coach_obj['username']})")
         else:
             with st.form("form_bind_coach_invite"):
                 code_inp = st.text_input("Rejoindre un coach (Code invitation) :", placeholder="ex: CALI-1A2B3C")
-                if st.form_submit_button("🔗 Associer à ce coach", use_container_width=True):
+                if st.form_submit_button("Associer à ce coach", use_container_width=True):
                     ok_l, msg_l, upd_u = link_athlete_to_coach_by_code(uid, code_inp)
                     if ok_l and upd_u:
                         login_user_in_session(upd_u)
@@ -101,7 +101,7 @@ def _build_profile_content() -> None:
                     else:
                         st.error(msg_l)
 
-    st.markdown("##### 📸 Photo de profil")
+    st.markdown("##### Photo de profil")
     new_photo = st.file_uploader(
         "Importer ou remplacer votre photo (JPG, PNG, WEBP) :",
         type=["jpg", "jpeg", "png", "webp"],
@@ -113,29 +113,29 @@ def _build_profile_content() -> None:
         if preview_b64:
             render_html(
                 '<div style="display:flex;align-items:center;gap:12px;margin:8px 0;padding:8px 10px;'
-                'background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.22);border-radius:10px;">'
+                'background:#16161A;border:1px solid #2A2A32;border-radius:6px;">'
                 f'{render_avatar_html(preview_b64, u_full, size=64)}'
-                '<div style="font-size:0.82rem;color:#E2E8F0;"><b>Aperçu prêt</b><br>'
-                '<span style="color:#94A3B8;">Cliquez ci-dessous pour enregistrer sur votre profil.</span></div></div>'
+                '<div style="font-size:0.82rem;color:#F4F4F6;"><b>Aperçu prêt</b><br>'
+                '<span style="color:#8E8E98;">Cliquez ci-dessous pour enregistrer sur votre profil.</span></div></div>'
             )
-            if st.button("💾 Enregistrer cette photo", type="primary", use_container_width=True, key="btn_save_new_avatar"):
+            if st.button("Enregistrer cette photo", type="primary", use_container_width=True, key="btn_save_new_avatar"):
                 ok_u, _, upd_u = update_user_profile_sql(uid, avatar_b64=preview_b64)
                 if ok_u and upd_u:
                     login_user_in_session(upd_u)
-                    st.toast("✅ Photo de profil enregistrée !")
+                    st.toast("Photo de profil enregistrée.")
                     _rerun_app()
         else:
             st.error("Impossible de décoder cette image. Essayez un fichier JPG ou PNG.")
 
     if u_avatar:
-        if st.button("🗑️ Retirer la photo actuelle (revenir à l'initiale)", use_container_width=True, key="btn_remove_avatar"):
+        if st.button("Retirer la photo actuelle", use_container_width=True, key="btn_remove_avatar"):
             ok_r, _, upd_u = update_user_profile_sql(uid, avatar_b64="")
             if ok_r and upd_u:
                 login_user_in_session(upd_u)
-                st.toast("✅ Photo retirée")
+                st.toast("Photo retirée.")
                 _rerun_app()
 
-    with st.expander("✏️ Modifier mes informations (Nom / PDC / Mot de passe)", expanded=False):
+    with st.expander("Modifier mes informations (Nom / Poids / Mot de passe)", expanded=False):
         with st.form("form_edit_profile_info"):
             c_ed1, c_ed2 = st.columns([1.6, 1.0])
             with c_ed1:
@@ -149,7 +149,7 @@ def _build_profile_content() -> None:
             with c_pw2:
                 upd_p2 = st.text_input("Confirmer le mot de passe :", type="password")
 
-            if st.form_submit_button("💾 Mettre à jour mon profil", type="primary", use_container_width=True):
+            if st.form_submit_button("Mettre à jour mon profil", type="primary", use_container_width=True):
                 if upd_p1 or upd_p2:
                     if upd_p1 != upd_p2 or len(upd_p1) < 4:
                         st.error("Les mots de passe doivent correspondre (min. 4 caractères).")
@@ -162,7 +162,7 @@ def _build_profile_content() -> None:
                 )
                 if ok_p and upd_u:
                     login_user_in_session(upd_u)
-                    st.toast("✅ Profil mis à jour !")
+                    st.toast("Profil mis à jour.")
                     time.sleep(0.25)
                     st.rerun()
                 else:
@@ -171,21 +171,21 @@ def _build_profile_content() -> None:
     render_html("<div style='height:6px;'></div>")
     c_act1, c_act2 = st.columns(2)
     with c_act1:
-        if st.button("🔄 Changer de compte", use_container_width=True, key="btn_profile_switch_acct"):
+        if st.button("Changer de compte", use_container_width=True, key="btn_profile_switch_acct"):
             logout_user_from_session(stay_on_auth_portal=True)
             st.rerun()
     with c_act2:
-        if st.button("✅ Fermer", type="primary", use_container_width=True, key="btn_profile_close"):
+        if st.button("Fermer", type="primary", use_container_width=True, key="btn_profile_close"):
             st.rerun()
 
 
 if hasattr(st, "dialog"):
-    @st.dialog("👤 Mon Profil CaliPerf", width="large")
+    @st.dialog("Mon Profil CaliPerf", width="large")
     def open_profile_modal():
-        """Ouvre la modale de profil (statut, photo, PDC, code invitation)."""
+        """Ouvre la modale de profil (statut, photo, poids, code invitation)."""
         _build_profile_content()
 else:
     def open_profile_modal():
         with st.container(border=True):
-            st.subheader("👤 Mon Profil CaliPerf")
+            st.subheader("Mon Profil CaliPerf")
             _build_profile_content()

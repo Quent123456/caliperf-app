@@ -23,7 +23,7 @@ from services.export_service import (
     generate_athlete_pdf_report,
 )
 from ui.dashboard_load import render_longitudinal_dashboard
-from ui.theme import render_empty_state, render_html
+from ui.theme import lucide_icon, render_empty_state, render_html
 
 
 def _format_mobile_journal_dataframe(df_filtered: pd.DataFrame) -> pd.DataFrame:
@@ -47,8 +47,8 @@ def _format_mobile_journal_dataframe(df_filtered: pd.DataFrame) -> pd.DataFrame:
             "Date": short_dt,
             "Exercice": str(r.get("exercise", "")),
             "Type": mode_lbl,
-            "Volume": tut_reps_lbl,
-            "Effort": f"{float(r.get('rpe', 0.0) or 0.0):.1f}/10",
+            "TUT / Reps": tut_reps_lbl,
+            "RPE": f"{float(r.get('rpe', 0.0) or 0.0):.1f}",
         })
     return pd.DataFrame(rows)
 
@@ -61,7 +61,7 @@ def _fragment_decorator(fn):
 
 @_fragment_decorator
 def _render_filtered_journal_fragment(logs: List[Dict[str, Any]], curr_u: Dict[str, Any]) -> None:
-    """Fragment isolé : filtrer par exercice ou supprimer ne recharge pas les graphiques de charge."""
+    """Fragment isolé : filtrer par exercice ou supprimer ne recharge pas les graphiques."""
     df_logs = pd.DataFrame(logs)
     all_exos = ["Tous les exercices"] + sorted(list(df_logs["exercise"].dropna().astype(str).unique()))
     selected_exo = st.selectbox("Filtrer par exercice :", all_exos, key="stats_filter_exo")
@@ -72,6 +72,7 @@ def _render_filtered_journal_fragment(logs: List[Dict[str, Any]], curr_u: Dict[s
         total_tut = float(df_filtered["tut_effective_sec"].sum())
         avg_tut = float(df_filtered["tut_effective_sec"].mean())
         avg_rpe = float(df_filtered["rpe"].mean())
+        is_coach = normalize_role(curr_u.get("role", "athlete")) == "coach"
 
         render_html(f"""
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:0.85rem;">
@@ -80,16 +81,16 @@ def _render_filtered_journal_fragment(logs: List[Dict[str, Any]], curr_u: Dict[s
                     <div class="cali-kpi-val">{total_sessions}</div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Temps sous tension total</div>
-                    <div class="cali-kpi-val" style="color:#34D399;">{total_tut:.0f}<span style="font-size:0.85rem;color:#94A3B8;margin-left:3px;">s</span></div>
+                    <div class="cali-kpi-lbl">{"TUT cumulé" if is_coach else "Temps total"}</div>
+                    <div class="cali-kpi-val" style="color:#FF5500;">{total_tut:.0f}<span style="font-size:0.82rem;color:#8E8E98;margin-left:3px;">s</span></div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Temps moyen / série</div>
-                    <div class="cali-kpi-val" style="color:#00E5FF;">{avg_tut:.1f}<span style="font-size:0.85rem;color:#94A3B8;margin-left:3px;">s</span></div>
+                    <div class="cali-kpi-lbl">{"TUT moyen" if is_coach else "Temps moyen"}</div>
+                    <div class="cali-kpi-val" style="color:#F4F4F6;">{avg_tut:.1f}<span style="font-size:0.82rem;color:#8E8E98;margin-left:3px;">s</span></div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Effort moyen</div>
-                    <div class="cali-kpi-val" style="color:#FBBF24;">{avg_rpe:.1f}<span style="font-size:0.85rem;color:#94A3B8;margin-left:3px;">/10</span></div>
+                    <div class="cali-kpi-lbl">RPE moyen</div>
+                    <div class="cali-kpi-val" style="color:#F4F4F6;">{avg_rpe:.1f}<span style="font-size:0.82rem;color:#8E8E98;margin-left:3px;">/10</span></div>
                 </div>
             </div>
         """)
@@ -118,14 +119,18 @@ def _render_filtered_journal_fragment(logs: List[Dict[str, Any]], curr_u: Dict[s
 
 
 def render_tab_stats() -> None:
-    """Rend le tableau de bord de suivi de charge, les graphiques et exports."""
+    """Rend le tableau de bord télémétrique (Coach pro / Élève simplifié) et exports."""
     curr_u = st.session_state.get("current_user")
     if not curr_u:
         return
 
-    render_html("<h3 style='margin:0 0 0.55rem 0; font-size:1.15rem; font-weight:800; color:#F8FAFC;'>Suivi de charge & progression</h3>")
-
+    ico_bar = lucide_icon("bar-chart-2", color="#FF5500", size=16)
     curr_role = normalize_role(curr_u.get("role", "athlete"))
+    title_txt = "Télémétrie & Ratio de charge" if curr_role == "coach" else "Suivi & Progression"
+    render_html(
+        f"<h3 style='display:flex;align-items:center;gap:8px;margin:0 0 0.55rem 0; font-size:1.05rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#F4F4F6;'>"
+        f"{ico_bar} {title_txt}</h3>"
+    )
     if curr_role == "coach":
         profile_by_id = st.session_state.get("selectable_profiles_map")
         option_ids = st.session_state.get("selectable_profile_ids")
@@ -160,7 +165,7 @@ def render_tab_stats() -> None:
     logs = get_training_logs_for_athlete(curr_u, target_athlete_id=target_id)
     dash_metrics = render_longitudinal_dashboard(active_profile, logs)
 
-    render_html("<hr style='border:0; border-top:1px solid rgba(148,163,184,0.14); margin: 1.05rem 0;'>")
+    render_html("<hr style='border:0; border-top:1px solid #2A2A32; margin: 1.05rem 0;'>")
 
     if not logs:
         render_empty_state(
@@ -168,13 +173,13 @@ def render_tab_stats() -> None:
             description="Aucune séance pour le moment. Analyse une vidéo dans le Studio ou ajoute une série manuellement pour démarrer le suivi.",
             action_label="Ouvrir le Studio",
             target_tab="🎥 Studio",
-            icon="",
+            icon="bar-chart-2",
             key="empty_stats_go_studio",
         )
     else:
         _render_filtered_journal_fragment(logs, curr_u)
 
-    render_html("<hr style='border:0; border-top:1px solid rgba(148,163,184,0.14); margin: 1.05rem 0;'>")
+    render_html("<hr style='border:0; border-top:1px solid #2A2A32; margin: 1.05rem 0;'>")
     st.markdown("##### Exports & Bilan PDF")
 
     df_logs_exp = build_logs_export_dataframe(logs)

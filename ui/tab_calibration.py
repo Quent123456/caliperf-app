@@ -27,7 +27,7 @@ from services.export_service import (
 )
 from ui.calibration_qc import render_qc_save_gate, render_quality_diagnostic_card
 from ui.calibration_tutorial import render_tutorial_button
-from ui.theme import render_empty_state, render_html
+from ui.theme import lucide_icon, render_empty_state, render_html
 
 
 def _render_last_calibration_preview() -> None:
@@ -91,13 +91,14 @@ def render_tab_calibration() -> None:
 
     col_calib_title, col_calib_tuto = st.columns([2.4, 1.6])
     with col_calib_title:
-        render_html("""
+        ico_cal = lucide_icon("crosshair", color="#FF5500", size=16)
+        render_html(f"""
             <div style="margin-bottom: 0.45rem;">
-                <h3 style="margin:0; font-size:1.18rem; font-weight:800; color:#F8FAFC;">
-                    Figures de référence
+                <h3 style="display:flex;align-items:center;gap:8px;margin:0; font-size:1.05rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#F4F4F6;">
+                    {ico_cal} Figures de référence
                 </h3>
-                <p style="margin:3px 0 0 0; font-size:0.82rem; color:#94A3B8; line-height:1.4;">
-                    Créez vos exercices (Face, 3/4, Profil), vérifiez la qualité de prise de vue et enregistrez vos vidéos modèles.
+                <p style="margin:3px 0 0 0; font-size:0.82rem; color:#8E8E98; line-height:1.4;">
+                    Créez vos exercices (Face, 3/4, Profil), vérifiez la qualité de prise de vue et enregistrez vos modèles.
                 </p>
             </div>
         """)
@@ -118,10 +119,10 @@ def render_tab_calibration() -> None:
     render_html(f"""
         <div class="cali-card" style="padding: 10px 14px; margin-bottom: 0.8rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                <span style="font-size:0.84rem; font-weight:700; color:#F8FAFC;">
+                <span class="cali-tabular" style="font-size:0.82rem; font-weight:600; color:#F4F4F6;">
                     {distinct_count} figure(s) disponible(s)
                 </span>
-                <span class="cali-tabular" style="font-family:'JetBrains Mono',monospace; font-size:0.78rem; color:#00E5FF; font-weight:700;">
+                <span class="cali-tabular" style="font-family:'JetBrains Mono',monospace; font-size:0.78rem; color:#FF5500; font-weight:700;">
                     {calib_count} / {total_slots} angles enregistrés ({int(ratio * 100)}%)
                 </span>
             </div>
@@ -165,13 +166,13 @@ def render_tab_calibration() -> None:
                         else:
                             st.error(msg_c)
 
-    render_html("<h4 style='margin: 1rem 0 0.5rem 0; font-size:1rem; font-weight:800; color:#F8FAFC;'>Répertoire des figures</h4>")
+    render_html("<h4 style='margin: 1rem 0 0.5rem 0; font-size:0.9rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#F4F4F6;'>Répertoire des figures</h4>")
 
     if not distinct_figures:
         render_empty_state(
             title="Aucune figure pour le moment",
             description="Aucune figure pour le moment. Ajoute ta première figure de référence ci-dessus ou associe ton compte à un coach.",
-            icon="",
+            icon="crosshair",
         )
     else:
         col_f1, col_f2 = st.columns([1.4, 1.4])
@@ -209,10 +210,9 @@ def render_tab_calibration() -> None:
                 is_owner = (owner_id == u_id)
 
                 nb_calib = len(sub_df[sub_df["status"] == "calibrated"])
-                calib_icon = "🟢" if nb_calib == 3 else "🟡"
                 calib_ratio = f"{nb_calib}/3 validé{'s' if nb_calib > 1 else ''}"
                 clean_key = re.sub(r"[^a-zA-Z0-9]+", "_", f"{owner_id}_{fig_name.lower()}").strip("_")
-                exp_header = f"{calib_icon} {fig_name} • {type_label} ({calib_ratio})"
+                exp_header = f"{fig_name} • {type_label} ({calib_ratio})"
 
                 with st.expander(exp_header, expanded=False):
                     pills_parts = []
@@ -235,9 +235,9 @@ def render_tab_calibration() -> None:
                             render_html(f"<b>Angle {v_name}</b>")
                         with c_v2:
                             if is_cal:
-                                render_html("<span style='color:#34D399; font-weight:700;'>Vidéo enregistrée</span>")
+                                render_html("<span style='color:#4ADE80; font-weight:600;'>Vidéo enregistrée</span>")
                             else:
-                                render_html("<span style='color:#94A3B8;'>En attente de vidéo</span>")
+                                render_html("<span style='color:#8E8E98;'>En attente de vidéo</span>")
                         with c_v3:
                             if is_cal and is_owner and is_coach:
                                 slot_id = int(v_row.iloc[0]["id"])

@@ -1,17 +1,60 @@
 """
-ui/theme.py - Design System 'Kinetic Obsidian & Electric Telemetry' & Moteur de Swipe Fluide V4.
-Fournit :
-- L'injection du thème CSS complet (typography, glassmorphism carbone, badges, responsive mobile-first).
-- La fonction render_html() immunisée contre le bug CommonMark (<pre><code> sur indentations >= 4).
-- Le moteur de geste tactile V4 avec prévisualisation progressive en direct (Live Peek Side-by-Side) :
-  la page suivante glisse et apparaît progressivement sous le doigt à 60/120fps sans flash ni saccade.
+ui/theme.py - Design System Télémétrie Sportive Mate (#0E0E10 / #16161A / #FF5500)
+& Moteur de Swipe Fluide V4.
 """
 
 import html as _html
 import inspect
 from typing import Optional
+from urllib.parse import quote as _url_quote
 import streamlit as st
 import streamlit.components.v1 as components
+
+
+_LUCIDE_PATHS = {
+    "video": '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>',
+    "crosshair": '<circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/>',
+    "bar-chart-2": '<line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>',
+    "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    "sliders": '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
+    "arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    "activity": '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    "timer": '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+    "trending-up": '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    "trending-down": '<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>',
+    "check": '<path d="M20 6 9 17l-5-5"/>',
+    "check-circle": '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>',
+    "alert-triangle": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "x-circle": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    "target": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    "layers": '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    "calendar": '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+}
+
+
+def lucide_icon(name: str, color: str = "#8E8E98", size: int = 15, extra_style: str = "") -> str:
+    """Retourne un SVG Lucide inline sobre (stroke-width 1.75, zéro remplissage coloré)."""
+    inner = _LUCIDE_PATHS.get(name, _LUCIDE_PATHS["activity"])
+    style_attr = f"display:inline-block;vertical-align:middle;flex-shrink:0;{extra_style}"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(size)}" height="{int(size)}" '
+        f'viewBox="0 0 24 24" fill="none" stroke="{_html.escape(color)}" '
+        f'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" '
+        f'style="{style_attr}" aria-hidden="true">{inner}</svg>'
+    )
+
+
+def _lucide_data_uri(name: str, color: str = "#8E8E98") -> str:
+    """Construit une data URI SVG pour les pseudo-éléments CSS ::before des boutons Streamlit."""
+    inner = _LUCIDE_PATHS.get(name, _LUCIDE_PATHS["activity"])
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" '
+        f'viewBox="0 0 24 24" fill="none" stroke="{color}" '
+        f'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{inner}</svg>'
+    )
+    return f"data:image/svg+xml,{_url_quote(svg)}"
 
 
 def render_html(html_str: str) -> None:
@@ -32,19 +75,19 @@ def render_empty_state(
     icon: str = "",
     key: Optional[str] = None,
 ) -> None:
-    """Affiche un état vide discret et bienveillant avec action optionnelle."""
+    """Affiche un état vide mat sobre avec icône Lucide optionnelle et action directe."""
     safe_title = _html.escape(str(title))
     safe_desc = _html.escape(str(description))
-    safe_icon = _html.escape(str(icon or "")).strip()
+    icon_name = str(icon or "").strip()
     icon_html = (
-        f'<div style="font-size:1.55rem; margin-bottom:0.3rem; line-height:1; opacity:0.85;">{safe_icon}</div>'
-        if safe_icon else ""
+        f'<div style="margin-bottom:0.45rem;">{lucide_icon(icon_name, color="#8E8E98", size=20)}</div>'
+        if icon_name in _LUCIDE_PATHS else ""
     )
     render_html(f"""
         <div class="cali-empty-state">
             {icon_html}
-            <div style="font-size:0.96rem; font-weight:700; color:#F8FAFC; margin-bottom:0.28rem;">{safe_title}</div>
-            <p style="margin:0 auto; max-width:440px; font-size:0.84rem; color:#94A3B8; line-height:1.5;">{safe_desc}</p>
+            <div style="font-size:0.86rem; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:#F4F4F6; margin-bottom:0.3rem;">{safe_title}</div>
+            <p style="margin:0 auto; max-width:440px; font-size:0.83rem; color:#8E8E98; line-height:1.5;">{safe_desc}</p>
         </div>
     """)
     if action_label and target_tab:
@@ -54,30 +97,76 @@ def render_empty_state(
             st.rerun()
 
 
+_DOCK_ICON_NAMES = ["video", "crosshair", "bar-chart-2", "users", "sliders"]
+_DOCK_ICON_CSS = "\n".join(
+    f"""[class*="st-key-nav_dock_btn_{i}"] button p::before {{
+    content: "";
+    display: block;
+    width: 15px;
+    height: 15px;
+    margin: 0 auto 3px auto;
+    background-image: url("{_lucide_data_uri(name, "#8E8E98")}");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 15px 15px;
+}}
+[class*="st-key-nav_dock_btn_{i}"] button[kind="primary"] p::before,
+[class*="st-key-nav_dock_btn_{i}"] button.cali-dock-optimistic-on p::before {{
+    background-image: url("{_lucide_data_uri(name, "#0E0E10")}");
+}}"""
+    for i, name in enumerate(_DOCK_ICON_NAMES)
+)
+_HEADER_BTN_ICON_CSS = f"""
+[class*="st-key-btn_exit_to_home"] button p::before {{
+    content: "";
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    vertical-align: middle;
+    background-image: url("{_lucide_data_uri("arrow-left", "#F4F4F6")}");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 15px 15px;
+}}
+[class*="st-key-btn_open_profile_header"] button p::before {{
+    content: "";
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    vertical-align: middle;
+    background-image: url("{_lucide_data_uri("user", "#F4F4F6")}");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 15px 15px;
+}}
+"""
+
+
 THEME_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
 
 :root {
-    --cali-bg: #05070C;
-    --cali-surface: rgba(13, 18, 30, 0.86);
-    --cali-surface-solid: #0D121E;
-    --cali-surface-elevated: rgba(19, 27, 45, 0.92);
-    --cali-border: rgba(148, 163, 184, 0.14);
-    --cali-border-strong: rgba(148, 163, 184, 0.22);
-    --cali-cyan: #00E5FF;
-    --cali-sky: #0EA5E9;
-    --cali-emerald: #10B981;
+    --cali-bg: #0E0E10;
+    --cali-surface: #16161A;
+    --cali-surface-solid: #16161A;
+    --cali-surface-elevated: #1D1D22;
+    --cali-border: #2A2A32;
+    --cali-border-strong: #3A3A44;
+    --cali-accent: #FF5500;
+    --cali-cyan: #FF5500;
+    --cali-sky: #8E8E98;
+    --cali-emerald: #4ADE80;
     --cali-amber: #F59E0B;
-    --cali-crimson: #F43F5E;
-    --cali-gold: #FBBF24;
-    --cali-text: #F8FAFC;
-    --cali-muted: #94A3B8;
-    --cali-dim: #64748B;
+    --cali-crimson: #EF4444;
+    --cali-gold: #FF5500;
+    --cali-text: #F4F4F6;
+    --cali-muted: #8E8E98;
+    --cali-dim: #686872;
 }
 
 html, body, [class*="css"] {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-tap-highlight-color: transparent;
     color: var(--cali-text);
     touch-action: pan-y pinch-zoom;
@@ -108,14 +197,22 @@ html, body,
 }
 
 [data-testid="stAppViewContainer"] {
-    background-color: var(--cali-bg);
-    background-image:
-        radial-gradient(ellipse 80% 50% at 15% -5%, rgba(0, 229, 255, 0.085) 0%, transparent 60%),
-        radial-gradient(ellipse 65% 45% at 88% 8%, rgba(14, 165, 233, 0.06) 0%, transparent 55%),
-        linear-gradient(rgba(255, 255, 255, 0.014) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.014) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    background-color: #0E0E10 !important;
+    background-image: none !important;
     color: var(--cali-text);
+}
+
+[data-testid="stSidebar"],
+[data-testid="stSidebar"] > div {
+    background-color: #16161A !important;
+    border-right: 1px solid #2A2A32 !important;
+}
+
+[role="dialog"], [data-testid="stDialog"] > div {
+    background-color: #16161A !important;
+    border: 1px solid #2A2A32 !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
 }
 
 /* Masquer proprement la hauteur des scripts invisibles (sans display:none qui suspend les iframes) */
@@ -138,8 +235,8 @@ html, body,
 [data-testid="stHorizontalBlock"]:has(#caliperf-header-exit-marker) {
     flex-wrap: nowrap !important;
     align-items: center !important;
-    gap: 5px !important;
-    margin-bottom: 0.25rem !important;
+    gap: 6px !important;
+    margin-bottom: 0.35rem !important;
     width: 100% !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-header-exit-marker) > [data-testid="stColumn"] {
@@ -148,8 +245,8 @@ html, body,
     padding: 0 !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-header-exit-marker) > [data-testid="stColumn"]:nth-child(1) {
-    flex: 0 0 38px !important;
-    width: 38px !important;
+    flex: 0 0 36px !important;
+    width: 36px !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-header-exit-marker) > [data-testid="stColumn"]:nth-child(2) {
     flex: 0 0 auto !important;
@@ -180,8 +277,10 @@ html, body,
     min-height: 36px !important;
     height: 36px !important;
     padding: 0 !important;
-    border-radius: 10px !important;
-    background: rgba(13, 18, 30, 0.88) !important;
+    border-radius: 5px !important;
+    background: #16161A !important;
+    border: 1px solid #2A2A32 !important;
+    box-shadow: none !important;
 }
 
 /* Padding haut adapté notch smartphone & marge basse pour Manage app (75px) */
@@ -194,10 +293,10 @@ html, body,
 }
 
 [data-testid="stHeader"] {
-    background: rgba(5, 7, 12, 0.78) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+    background: #0E0E10 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid #2A2A32 !important;
     height: 3.3rem !important;
 }
 
@@ -215,12 +314,12 @@ html, body,
     position: relative !important;
     flex-wrap: nowrap !important;
     gap: 4px !important;
-    background: rgba(11, 16, 28, 0.92) !important;
-    padding: 5px !important;
-    border-radius: 15px !important;
-    border: 1px solid rgba(255, 255, 255, 0.09) !important;
-    margin-bottom: 0.55rem !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+    background: #16161A !important;
+    padding: 4px !important;
+    border-radius: 6px !important;
+    border: 1px solid #2A2A32 !important;
+    margin-bottom: 0.65rem !important;
+    box-shadow: none !important;
     width: 100% !important;
     overflow: hidden !important;
 }
@@ -234,13 +333,13 @@ html, body,
 }
 #caliperf-dock-glider {
     position: absolute !important;
-    top: 5px !important;
+    top: 4px !important;
     left: 0 !important;
-    height: 44px !important;
-    border-radius: 10px !important;
-    background: linear-gradient(135deg, #00E5FF 0%, #0EA5E9 100%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.25) !important;
-    box-shadow: 0 3px 12px rgba(0, 229, 255, 0.34) !important;
+    height: 46px !important;
+    border-radius: 4px !important;
+    background: #FF5500 !important;
+    border: 1px solid #FF5500 !important;
+    box-shadow: none !important;
     z-index: 1 !important;
     pointer-events: none !important;
     will-change: transform, width;
@@ -264,36 +363,39 @@ html, body,
     overflow: hidden !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-nav-marker) button {
-    min-height: 44px !important;
-    height: 44px !important;
-    padding: 2px 2px !important;
-    border-radius: 10px !important;
+    min-height: 46px !important;
+    height: 46px !important;
+    padding: 3px 2px !important;
+    border-radius: 4px !important;
     border: 1px solid transparent !important;
     line-height: 1.15 !important;
-    transition: background 0.18s ease, transform 0.15s ease !important;
+    box-shadow: none !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-nav-marker) button p {
-    font-size: 0.68rem !important;
-    font-weight: 700 !important;
-    white-space: pre-line !important;
+    font-size: 0.66rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.04em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
     text-align: center !important;
     margin: 0 !important;
     line-height: 1.15 !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-nav-marker) button[kind="secondary"] {
     background: transparent !important;
-    color: var(--cali-muted) !important;
+    color: #8E8E98 !important;
     box-shadow: none !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-nav-marker) button[kind="primary"] {
-    background: linear-gradient(135deg, #00E5FF 0%, #0EA5E9 100%) !important;
-    color: #020617 !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
-    box-shadow: 0 3px 12px rgba(0, 229, 255, 0.3) !important;
+    background: #FF5500 !important;
+    color: #0E0E10 !important;
+    border-color: #FF5500 !important;
+    box-shadow: none !important;
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-nav-marker) button[kind="primary"] p {
-    color: #020617 !important;
-    font-weight: 800 !important;
+    color: #0E0E10 !important;
+    font-weight: 700 !important;
 }
 [data-testid="stElementContainer"]:has(#caliperf-active-view) {
     height: 0 !important;
@@ -322,18 +424,14 @@ html, body,
     display: flex !important;
     flex-direction: column !important;
     gap: 1rem !important;
-    background: #05070C !important;
-    background-image:
-        radial-gradient(ellipse 80% 50% at 15% -5%, rgba(0, 229, 255, 0.085) 0%, transparent 60%),
-        linear-gradient(rgba(255, 255, 255, 0.014) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.014) 1px, transparent 1px) !important;
-    background-size: 100% 100%, 36px 36px, 36px 36px !important;
+    background: #0E0E10 !important;
+    background-image: none !important;
     padding: 0 0.85rem 80px 0.85rem !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
-    border-left: 1px solid rgba(255, 255, 255, 0.10) !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
-    box-shadow: -14px 0 36px rgba(0, 0, 0, 0.72), 14px 0 36px rgba(0, 0, 0, 0.72) !important;
+    border-left: 1px solid #2A2A32 !important;
+    border-right: 1px solid #2A2A32 !important;
+    box-shadow: none !important;
     will-change: transform, opacity;
 }
 @media (min-width: 769px) {
@@ -343,60 +441,63 @@ html, body,
     }
 }
 .cali-ghost-card {
-    background: rgba(13, 18, 30, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 16px;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-radius: 6px;
     padding: 1rem 1.05rem;
     margin-bottom: 0.75rem;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    box-shadow: none;
 }
 .cali-ghost-badge {
     display: inline-block;
     font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #00E5FF;
-    background: rgba(0, 229, 255, 0.10);
-    border: 1px solid rgba(0, 229, 255, 0.28);
-    border-radius: 999px;
-    padding: 2px 9px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #FF5500;
+    background: #1D1D22;
+    border: 1px solid #2A2A32;
+    border-radius: 4px;
+    padding: 2px 8px;
     margin-bottom: 0.45rem;
 }
 .cali-ghost-title {
-    font-size: 1.15rem;
-    font-weight: 800;
-    color: #F8FAFC;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #F4F4F6;
     margin-bottom: 0.25rem;
 }
 .cali-ghost-sub {
     font-size: 0.82rem;
-    color: #94A3B8;
+    color: #8E8E98;
     line-height: 1.35;
 }
 .cali-ghost-bar {
-    height: 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.07);
+    height: 8px;
+    border-radius: 4px;
+    background: #2A2A32;
     margin-top: 0.65rem;
 }
 .cali-dock-optimistic-on {
-    background: linear-gradient(135deg, #00E5FF 0%, #0EA5E9 100%) !important;
-    color: #020617 !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
-    box-shadow: 0 3px 12px rgba(0, 229, 255, 0.3) !important;
+    background: #FF5500 !important;
+    color: #0E0E10 !important;
+    border-color: #FF5500 !important;
+    box-shadow: none !important;
 }
 .cali-dock-optimistic-on p {
-    color: #020617 !important;
-    font-weight: 800 !important;
+    color: #0E0E10 !important;
+    font-weight: 700 !important;
 }
 .cali-dock-optimistic-off {
     background: transparent !important;
-    color: var(--cali-muted) !important;
+    color: #8E8E98 !important;
     box-shadow: none !important;
 }
 .cali-dock-optimistic-off p {
-    color: var(--cali-muted) !important;
-    font-weight: 700 !important;
+    color: #8E8E98 !important;
+    font-weight: 600 !important;
 }
 
 /* Vidéo responsive (ergonomie mobile : voir vidéo + chrono ensemble) */
@@ -404,10 +505,10 @@ video {
     max-height: 40vh !important;
     width: 100% !important;
     object-fit: contain !important;
-    background: #020306 !important;
-    border-radius: 14px !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55) !important;
+    background: #0E0E10 !important;
+    border-radius: 6px !important;
+    border: 1px solid #2A2A32 !important;
+    box-shadow: none !important;
 }
 
 @media (min-width: 769px) {
@@ -426,18 +527,18 @@ video {
 }
 
 .stTabs [data-baseweb="tab-list"] {
-    gap: 6px !important;
-    background: rgba(11, 16, 28, 0.9) !important;
-    padding: 5px !important;
-    border-radius: 16px !important;
-    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    gap: 4px !important;
+    background: #16161A !important;
+    padding: 4px !important;
+    border-radius: 6px !important;
+    border: 1px solid #2A2A32 !important;
     display: flex !important;
-    margin-bottom: 0.55rem !important;
+    margin-bottom: 0.65rem !important;
     overflow-x: auto !important;
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
     -webkit-overflow-scrolling: touch !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: none !important;
 }
 
 .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
@@ -451,30 +552,32 @@ video {
 
 .stTabs [data-baseweb="tab"] {
     flex: 1 0 auto !important;
-    min-height: 44px !important;
+    min-height: 40px !important;
     padding: 0 14px !important;
-    border-radius: 11px !important;
-    font-weight: 700 !important;
-    font-size: 0.88rem !important;
-    color: var(--cali-muted) !important;
+    border-radius: 4px !important;
+    font-weight: 600 !important;
+    font-size: 0.8rem !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    color: #8E8E98 !important;
     background: transparent !important;
     border: 1px solid transparent !important;
     text-align: center !important;
     white-space: nowrap !important;
-    transition: color 0.22s ease, background 0.22s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: color 0.16s ease, background 0.16s ease !important;
 }
 
 .stTabs [data-baseweb="tab"]:hover {
-    color: var(--cali-text) !important;
-    background: rgba(255, 255, 255, 0.04) !important;
+    color: #F4F4F6 !important;
+    background: #1D1D22 !important;
 }
 
 .stTabs [aria-selected="true"] {
-    background: linear-gradient(135deg, #00E5FF 0%, #0EA5E9 100%) !important;
-    color: #020617 !important;
-    font-weight: 800 !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
-    box-shadow: 0 4px 16px rgba(0, 229, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+    background: #FF5500 !important;
+    color: #0E0E10 !important;
+    font-weight: 700 !important;
+    border-color: #FF5500 !important;
+    box-shadow: none !important;
 }
 
 /* Panneaux : Live Peek pendant swipe + transitions directionnelles nettes */
@@ -553,172 +656,222 @@ video {
     align-items: center;
     gap: 5px;
     padding: 3px 10px;
-    border-radius: 9999px;
-    background: rgba(15, 23, 42, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 4px;
+    background: #16161A;
+    border: 1px solid #2A2A32;
 }
 
 .cali-swipe-dot {
     width: 6px;
     height: 6px;
-    border-radius: 9999px;
-    background: rgba(148, 163, 184, 0.35);
+    border-radius: 2px;
+    background: #3A3A44;
     transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, opacity 0.2s ease;
 }
 
 .cali-swipe-dot.active {
-    width: 20px;
-    background: linear-gradient(90deg, #00E5FF, #0EA5E9);
-    box-shadow: 0 0 8px rgba(0, 229, 255, 0.55);
+    width: 18px;
+    background: #FF5500;
+    box-shadow: none;
 }
 
 .cali-swipe-label {
-    font-size: 0.68rem;
-    color: var(--cali-dim);
+    font-size: 0.66rem;
+    color: #8E8E98;
     font-weight: 600;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
 /* ==========================================================================
-   SURFACES GLASSMORPHISM CARBONE & CARTES
+   SURFACES MATES & BÉTON (#16161A, bordure 1px #2A2A32, radius 4-6px)
    ========================================================================== */
 .cali-card {
-    background: var(--cali-surface);
-    border: 1px solid var(--cali-border);
-    border-radius: 16px;
-    padding: 1rem 1.15rem;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px rgba(0, 0, 0, 0.4);
-    margin-bottom: 0.85rem;
-    transition: border-color 0.2s ease;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-radius: 6px;
+    padding: 0.95rem 1.05rem;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    margin-bottom: 0.95rem;
+    transition: border-color 0.15s ease;
 }
 
 .cali-card-accent {
-    background: linear-gradient(160deg, rgba(0, 229, 255, 0.07) 0%, rgba(13, 18, 30, 0.92) 60%);
-    border: 1px solid rgba(0, 229, 255, 0.26);
-    border-radius: 16px;
-    padding: 1rem 1.15rem;
-    box-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45);
-    margin-bottom: 0.85rem;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-left: 3px solid #FF5500;
+    border-radius: 6px;
+    padding: 0.95rem 1.05rem;
+    box-shadow: none;
+    margin-bottom: 0.95rem;
 }
 
 .cali-kpi-tile {
-    background: rgba(13, 18, 30, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 14px;
-    padding: 0.8rem 0.9rem;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-radius: 6px;
+    padding: 0.78rem 0.88rem;
     text-align: left;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    box-shadow: none;
 }
 
 .cali-kpi-val {
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: var(--cali-text);
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #F4F4F6;
     line-height: 1.15;
-    margin-top: 2px;
+    margin-top: 3px;
 }
 
 .cali-kpi-lbl {
-    font-size: 0.7rem;
-    font-weight: 700;
+    font-size: 0.68rem;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--cali-muted);
+    color: #8E8E98;
 }
 
-/* Badges sémantiques */
+/* Badges techniques sobres */
 .badge-cyan, .badge-lime, .badge-amber, .badge-gold, .badge-crimson {
-    padding: 3px 10px;
-    border-radius: 9999px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     display: inline-flex;
     align-items: center;
     gap: 4px;
     white-space: nowrap;
+    background: #1D1D22;
+    border: 1px solid #2A2A32;
 }
-.badge-cyan { background: rgba(0, 229, 255, 0.12); color: #22D3EE; border: 1px solid rgba(0, 229, 255, 0.35); }
-.badge-lime { background: rgba(16, 185, 129, 0.14); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.35); }
-.badge-amber { background: rgba(245, 158, 11, 0.14); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.35); }
-.badge-gold { background: rgba(251, 191, 36, 0.16); color: #FDE047; border: 1px solid rgba(251, 191, 36, 0.42); }
-.badge-crimson { background: rgba(244, 63, 94, 0.15); color: #FB7185; border: 1px solid rgba(244, 63, 94, 0.38); }
+.badge-cyan { color: #F4F4F6; border-color: #3A3A44; }
+.badge-lime { color: #4ADE80; border-color: #2A2A32; }
+.badge-amber { color: #F59E0B; border-color: #2A2A32; }
+.badge-gold { color: #FF5500; border-color: #FF5500; }
+.badge-crimson { color: #EF4444; border-color: #EF4444; }
 
-/* Chronomètre digital télémétrique (Chiffres tabulaires) */
+/* Chronomètre digital télémétrique (JetBrains Mono tabulaire) */
 .digital-timer {
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
-    font-size: 2.75rem;
-    font-weight: 800;
-    color: var(--cali-cyan);
-    text-shadow: 0 0 22px rgba(0, 229, 255, 0.42);
-    letter-spacing: -0.025em;
+    font-size: 2.6rem;
+    font-weight: 700;
+    color: #F4F4F6;
+    text-shadow: none;
+    letter-spacing: -0.02em;
     line-height: 1.05;
     margin: 0.15rem 0 0.35rem 0;
 }
 
 .digital-sub {
-    font-size: 0.72rem;
-    color: var(--cali-muted);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-}
-
-/* Indicateur RPE */
-.rpe-indicator {
-    padding: 8px 12px;
-    border-radius: 10px;
-    margin-top: 6px;
-    font-size: 0.82rem;
+    font-size: 0.68rem;
+    color: #8E8E98;
     font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
 }
-.rpe-low { background: rgba(16, 185, 129, 0.14); border-left: 3px solid #10B981; color: #6EE7B7; }
-.rpe-mod { background: rgba(14, 165, 233, 0.14); border-left: 3px solid #0EA5E9; color: #7DD3FC; }
-.rpe-opt { background: rgba(245, 158, 11, 0.14); border-left: 3px solid #F59E0B; color: #FDE68A; }
-.rpe-max { background: rgba(244, 63, 94, 0.18); border-left: 3px solid #F43F5E; color: #FDA4AF; }
 
-/* Boutons ergonomiques tactiles >= 44px */
+/* Boutons tactiles plats & contrastés >= 44px */
 .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {
-    border-radius: 11px !important;
-    font-weight: 700 !important;
+    border-radius: 5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.02em !important;
     min-height: 44px !important;
-    font-size: 0.9rem !important;
-    transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
-    border: 1px solid rgba(255, 255, 255, 0.11) !important;
+    font-size: 0.86rem !important;
+    box-shadow: none !important;
+    transition: background 0.14s ease, border-color 0.14s ease !important;
+    background-color: #16161A !important;
+    color: #F4F4F6 !important;
+    border: 1px solid #2A2A32 !important;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover,
+.stDownloadButton > button:hover {
+    border-color: #3A3A44 !important;
+    background-color: #1D1D22 !important;
 }
 
 .stButton > button[kind="primary"],
 .stFormSubmitButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #00E5FF 0%, #0EA5E9 100%) !important;
-    color: #020617 !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
-    box-shadow: 0 4px 16px rgba(0, 229, 255, 0.25) !important;
+    background: #FF5500 !important;
+    color: #0E0E10 !important;
+    font-weight: 700 !important;
+    border-color: #FF5500 !important;
+    box-shadow: none !important;
 }
 
 .stButton > button[kind="primary"]:hover,
 .stFormSubmitButton > button[kind="primary"]:hover {
-    box-shadow: 0 6px 22px rgba(0, 229, 255, 0.42) !important;
+    background: #E64D00 !important;
+    border-color: #E64D00 !important;
+    box-shadow: none !important;
+}
+
+.stButton > button[kind="primary"] p,
+.stFormSubmitButton > button[kind="primary"] p {
+    color: #0E0E10 !important;
+    font-weight: 700 !important;
 }
 
 .stButton > button:active,
 .stFormSubmitButton > button:active {
-    transform: scale(0.97) !important;
+    transform: scale(0.98) !important;
 }
 
-/* Expanders épurés */
+/* Champs de formulaire, sélecteurs, barres de progression & conteneurs */
+[data-baseweb="select"] > div,
+[data-baseweb="input"] > div,
+[data-baseweb="textarea"] > div,
+[data-testid="stNumberInput"] > div,
+[data-testid="stFileUploaderDropzone"] {
+    background-color: #16161A !important;
+    border-color: #2A2A32 !important;
+    border-radius: 5px !important;
+    box-shadow: none !important;
+}
+[data-testid="stProgress"] > div > div {
+    background-color: #2A2A32 !important;
+    border-radius: 2px !important;
+}
+[data-testid="stProgress"] > div > div > div > div {
+    background-color: #FF5500 !important;
+    border-radius: 2px !important;
+}
+
+/* En-têtes éditoriaux techniques */
+h1, h2, h3, h4, h5, .cali-section-title {
+    font-family: 'Inter', sans-serif !important;
+    color: #F4F4F6 !important;
+    letter-spacing: 0.06em !important;
+    font-weight: 600 !important;
+}
+h3, h4, h5, .cali-section-title {
+    text-transform: uppercase !important;
+}
+
+/* Expanders plats & nets */
 [data-testid="stExpander"] {
-    background: rgba(11, 16, 28, 0.72) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 14px !important;
+    background: #16161A !important;
+    border: 1px solid #2A2A32 !important;
+    border-radius: 6px !important;
+    margin-bottom: 0.45rem;
+    box-shadow: none !important;
     overflow: hidden;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] > div {
+    border-color: #2A2A32 !important;
+    border-radius: 6px !important;
+    background: #16161A !important;
 }
 
 /* Protection tactile des éléments horizontaux (Dataframes, Graphiques, Vidéo) */
@@ -733,29 +886,30 @@ table, .js-plotly-plot, .no-swipe {
     touch-action: pan-y pinch-zoom !important;
 }
 
-/* Typographie numérique tabulaire (métriques, KPIs, scores /100, tableaux) */
+/* Typographie numérique mono tabulaire sur toutes les métriques et tableaux */
 [data-testid="stMetricValue"], [data-testid="stMetricDelta"],
 [data-testid="stDataFrame"], [data-testid="stTable"], table, td, th,
 .cali-kpi-val, .digital-timer, .cali-tabular {
+    font-family: 'JetBrains Mono', monospace !important;
     font-variant-numeric: tabular-nums !important;
 }
-
-/* Bordures fines harmonisées sur métriques, cartes & conteneurs */
-.cali-card, .cali-kpi-tile {
-    border-color: rgba(148, 163, 184, 0.14) !important;
+[data-testid="stMetricLabel"] p {
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
+    color: #8E8E98 !important;
 }
-.cali-card, .cali-card-accent {
-    margin-bottom: 1rem;
+
+/* Métriques & cartes plates */
+.cali-card, .cali-kpi-tile {
+    border-color: #2A2A32 !important;
 }
 [data-testid="stMetric"] {
-    background: rgba(13, 18, 30, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 13px;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-radius: 6px;
     padding: 0.7rem 0.8rem;
-}
-[data-testid="stExpander"] {
-    border-color: rgba(148, 163, 184, 0.14) !important;
-    margin-bottom: 0.4rem;
 }
 
 /* Alignement vertical strict de la barre d'onglets (suppression du décalage colonne Studio) */
@@ -788,39 +942,39 @@ table, .js-plotly-plot, .no-swipe {
     padding: 0 !important;
 }
 [class*="st-key-nav_dock_btn_"] button {
-    border-radius: 12px !important;
-    letter-spacing: 0.015em !important;
-    transition: color 0.18s ease, transform 0.14s ease, opacity 0.18s ease !important;
+    border-radius: 4px !important;
+    letter-spacing: 0.04em !important;
+    transition: color 0.15s ease !important;
 }
 [class*="st-key-nav_dock_btn_"] button[kind="secondary"]:hover {
-    color: #F8FAFC !important;
+    color: #F4F4F6 !important;
 }
 [class*="st-key-nav_dock_btn_"] button[kind="primary"] p {
-    font-weight: 800 !important;
+    font-weight: 700 !important;
 }
 @media (max-width: 480px) {
     [class*="st-key-nav_dock_btn_"] button p {
-        font-size: 0.66rem !important;
+        font-size: 0.62rem !important;
     }
 }
 
 /* États vides & Pilule Athlète Actif Coach */
 .cali-empty-state {
-    background: rgba(13, 18, 30, 0.78);
-    border: 1px dashed rgba(148, 163, 184, 0.22);
-    border-radius: 16px;
-    padding: 1.45rem 1.05rem;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-radius: 6px;
+    padding: 1.35rem 1.05rem;
     text-align: center;
     margin: 0.65rem 0 1rem 0;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    box-shadow: none;
 }
 .cali-athlete-pill-wrap {
     display: flex;
     align-items: center;
     gap: 8px;
-    background: rgba(13, 18, 30, 0.84);
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 12px;
+    background: #16161A;
+    border: 1px solid #2A2A32;
+    border-radius: 6px;
     padding: 5px 10px;
     min-height: 40px;
 }
@@ -828,9 +982,9 @@ table, .js-plotly-plot, .no-swipe {
     flex-wrap: nowrap !important;
     align-items: center !important;
     gap: 8px !important;
-    background: rgba(13, 18, 30, 0.84) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
-    border-radius: 12px !important;
+    background: #16161A !important;
+    border: 1px solid #2A2A32 !important;
+    border-radius: 6px !important;
     padding: 4px 8px !important;
     margin: 0.15rem 0 0.45rem 0 !important;
     width: 100% !important;
@@ -848,13 +1002,14 @@ table, .js-plotly-plot, .no-swipe {
 }
 [data-testid="stHorizontalBlock"]:has(#caliperf-athlete-pill-marker) [data-baseweb="select"] > div {
     min-height: 34px !important;
-    background: rgba(5, 7, 12, 0.72) !important;
-    border-color: rgba(0, 229, 255, 0.24) !important;
-    border-radius: 9px !important;
+    background: #0E0E10 !important;
+    border-color: #2A2A32 !important;
+    border-radius: 4px !important;
     font-size: 0.8rem !important;
 }
 </style>
 """
+THEME_CSS = THEME_CSS.replace("</style>", _DOCK_ICON_CSS + "\n" + _HEADER_BTN_ICON_CSS + "\n</style>")
 
 
 # ATTENTION : N'utilisez aucun commentaire // sur une seule ligne dans ce script.

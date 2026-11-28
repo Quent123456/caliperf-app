@@ -23,21 +23,22 @@ from services.export_service import (
 )
 from ui.dashboard_load import compute_longitudinal_metrics
 from ui.profile_dialog import open_profile_modal
-from ui.theme import render_html
+from ui.theme import lucide_icon, render_html
 
 
 def render_tab_settings() -> None:
-    """Rend les réglages système, statut SQL, exports et gestion de session."""
+    """Rend les réglages système, exports et gestion de session."""
     curr_u = st.session_state.get("current_user")
     if not curr_u:
         return
 
-    render_html("""
+    ico_sl = lucide_icon("sliders", color="#FF5500", size=16)
+    render_html(f"""
         <div style="margin-bottom: 0.75rem;">
-            <h3 style="margin:0; font-size:1.18rem; font-weight:800; color:#F8FAFC;">
-                Paramètres & Sauvegardes
+            <h3 style="display:flex;align-items:center;gap:8px;margin:0; font-size:1.05rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#F4F4F6;">
+                {ico_sl} Paramètres & Sauvegardes
             </h3>
-            <p style="margin:3px 0 0 0; font-size:0.82rem; color:#94A3B8;">
+            <p style="margin:3px 0 0 0; font-size:0.82rem; color:#8E8E98;">
                 Profil, réglages du Studio, exports et gestion de votre compte.
             </p>
         </div>

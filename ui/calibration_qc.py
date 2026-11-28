@@ -17,22 +17,22 @@ _STATUS_META = {
         "icon": "",
         "badge_cls": "badge-lime",
         "label": "Vidéo valide",
-        "accent": "#34D399",
-        "rec_bg": "rgba(16, 185, 129, 0.08)",
+        "accent": "#4ADE80",
+        "rec_bg": "#1D1D22",
     },
     "WARNING": {
         "icon": "",
         "badge_cls": "badge-amber",
         "label": "À vérifier",
-        "accent": "#FBBF24",
-        "rec_bg": "rgba(245, 158, 11, 0.10)",
+        "accent": "#F59E0B",
+        "rec_bg": "#1D1D22",
     },
     "REJECT": {
         "icon": "",
         "badge_cls": "badge-crimson",
         "label": "Vidéo non exploitable",
-        "accent": "#FB7185",
-        "rec_bg": "rgba(244, 63, 94, 0.12)",
+        "accent": "#EF4444",
+        "rec_bg": "#1D1D22",
     },
 }
 
@@ -50,11 +50,11 @@ def render_quality_diagnostic_card(report: QualityReport, compact: bool = False)
             '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
             '<div>'
             f'<span class="{meta["badge_cls"]}">Vérification de la vidéo • {meta["label"]}</span>'
-            f'<div style="font-size:0.82rem; color:#CBD5E1; margin-top:4px; line-height:1.35;">{safe_summary}</div>'
+            f'<div style="font-size:0.82rem; color:#8E8E98; margin-top:4px; line-height:1.35;">{safe_summary}</div>'
             '</div>'
             '<div style="text-align:right; min-width:86px;">'
-            f'<div class="cali-tabular" style="font-family:\'JetBrains Mono\',monospace; font-variant-numeric:tabular-nums; font-size:1.35rem; font-weight:800; color:{meta["accent"]}; line-height:1;">{score}<span style="font-size:0.8rem; color:#94A3B8;">/100</span></div>'
-            '<div style="font-size:0.68rem; color:#94A3B8; text-transform:uppercase; letter-spacing:0.05em;">Score qualité</div>'
+            f'<div class="cali-tabular" style="font-family:\'JetBrains Mono\',monospace; font-variant-numeric:tabular-nums; font-size:1.35rem; font-weight:700; color:{meta["accent"]}; line-height:1;">{score}<span style="font-size:0.8rem; color:#8E8E98;">/100</span></div>'
+            '<div style="font-size:0.66rem; color:#8E8E98; text-transform:uppercase; letter-spacing:0.06em;">Score qualité</div>'
             '</div>'
             '</div>'
         )
@@ -68,22 +68,22 @@ def render_quality_diagnostic_card(report: QualityReport, compact: bool = False)
             rec_block = ""
             if chk.recommendation:
                 rec_block = (
-                    f'<div style="margin-top:3px; padding:4px 8px; border-radius:6px; '
-                    f'background:{cm["rec_bg"]}; color:#F8FAFC; font-size:0.76rem; line-height:1.35;">'
+                    f'<div style="margin-top:3px; padding:4px 8px; border-radius:4px; border:1px solid #2A2A32; '
+                    f'background:{cm["rec_bg"]}; color:#F4F4F6; font-size:0.76rem; line-height:1.35;">'
                     f'<b>Conseil :</b> {escape(chk.recommendation)}'
                     '</div>'
                 )
             msg_block = (
                 ""
                 if (compact and chk.status == "PASS") else
-                f'<div style="font-size:0.78rem; color:#CBD5E1; line-height:1.35;">{escape(chk.message)}</div>'
+                f'<div style="font-size:0.78rem; color:#8E8E98; line-height:1.35;">{escape(chk.message)}</div>'
             )
             rows_html.append(
-                f'<div style="padding:{row_pad}; border-bottom:1px solid rgba(148,163,184,0.12);">'
+                f'<div style="padding:{row_pad}; border-bottom:1px solid #222228;">'
                 '<div style="display:flex; align-items:flex-start; gap:8px;">'
-                f'<span style="width:8px; height:8px; margin-top:5px; border-radius:999px; background:{cm["accent"]}; flex-shrink:0;"></span>'
+                f'<span style="width:7px; height:7px; margin-top:6px; border-radius:50%; background:{cm["accent"]}; flex-shrink:0;"></span>'
                 '<div style="flex:1; min-width:0;">'
-                f'<div style="font-size:0.82rem; font-weight:700; color:#F8FAFC;">{escape(chk.title)} '
+                f'<div style="font-size:0.82rem; font-weight:600; color:#F4F4F6;">{escape(chk.title)} '
                 f'<span class="cali-tabular" style="font-family:\'JetBrains Mono\',monospace; font-variant-numeric:tabular-nums; font-size:0.72rem; color:{cm["accent"]}; font-weight:700;">({chk.score}/100)</span></div>'
                 f'{msg_block}'
                 f'{rec_block}'

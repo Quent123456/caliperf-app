@@ -44,13 +44,13 @@ MAIN_TABS = [
     "⚙️ Réglages",
 ]
 
-# Libellés compacts pour tenir tous les 5 onglets sur un écran smartphone 390px sans scroll horizontal
+# Libellés compacts (icônes vectorielles Lucide injectées via CSS ::before)
 NAV_DOCK_LABELS = [
-    "🎥\nStudio",
-    "📐\nCalib",
-    "📊\nStats",
-    "👥\nÉlèves",
-    "⚙️\nRégl.",
+    "Studio",
+    "Calib",
+    "Stats",
+    "Élèves",
+    "Régl.",
 ]
 
 # 1. Initialisation SQL, restauration de session (?session= sur F5) et Design System

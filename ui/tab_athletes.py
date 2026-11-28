@@ -19,7 +19,7 @@ from core.database import (
     update_athlete_for_coach,
     update_user_profile_sql,
 )
-from ui.theme import render_empty_state, render_html
+from ui.theme import lucide_icon, render_empty_state, render_html
 
 
 def _build_coach_invite_url(invite_code: str) -> str:
@@ -91,13 +91,14 @@ def render_tab_athletes() -> None:
     # Vue Coach
     invite_code = curr_u.get("invite_code") or "—"
     invite_url = _build_coach_invite_url(invite_code) if invite_code != "—" else "—"
+    ico_usr = lucide_icon("users", color="#FF5500", size=16)
     render_html(f"""
         <div style="margin-bottom: 0.55rem;">
-            <h3 style="margin:0; font-size:1.18rem; font-weight:800; color:#F8FAFC;">
-                Mes athlètes & invitations
+            <h3 style="display:flex;align-items:center;gap:8px;margin:0; font-size:1.05rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#F4F4F6;">
+                {ico_usr} Mes athlètes & invitations
             </h3>
-            <p style="margin:3px 0 0 0; font-size:0.82rem; color:#94A3B8;">
-                Code invitation coach : <b class="cali-tabular" style="color:#00E5FF; font-family:'JetBrains Mono',monospace;">{html.escape(invite_code)}</b>
+            <p style="margin:3px 0 0 0; font-size:0.82rem; color:#8E8E98;">
+                Code invitation coach : <b class="cali-tabular" style="color:#FF5500; font-family:'JetBrains Mono',monospace;">{html.escape(invite_code)}</b>
             </p>
         </div>
     """)
@@ -181,24 +182,24 @@ def render_tab_athletes() -> None:
         is_selected = int(st.session_state.get("selected_athlete_id") or st.session_state.get("active_athlete_id") or u_id) == aid
         demo_pill = '<span class="badge-amber">Démo</span>' if ath.get("is_demo") else ""
 
-        border_style = "border:1px solid rgba(0,229,255,0.45);" if is_selected else ""
+        border_style = "border-left:3px solid #FF5500;" if is_selected else ""
         render_html(f"""
             <div class="cali-card" style="{border_style}">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                     <div>
-                        <h4 style="margin:0; font-size:1.05rem; font-weight:800; color:#F8FAFC;">{safe_name} <small style="color:#64748B;">@{safe_uname}</small></h4>
+                        <h4 style="margin:0; font-size:0.96rem; font-weight:700; color:#F4F4F6;">{safe_name} <small style="color:#8E8E98; font-weight:500;">@{safe_uname}</small></h4>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         {demo_pill}
                         <span class="badge-lime cali-tabular">{nb_logs} séances</span>
                         <span class="badge-cyan cali-tabular">{bw_val:.0f} kg</span>
-                        <span class="badge-amber cali-tabular">Moy. {avg_tut:.1f}s • Effort {avg_rpe:.1f}/10</span>
+                        <span class="badge-amber cali-tabular">TUT moy. {avg_tut:.1f}s • RPE {avg_rpe:.1f}</span>
                     </div>
                 </div>
-                <div style="margin-top:8px; font-size:0.82rem; color:#94A3B8;">
-                    Fréquence : <b style="color:#F8FAFC;">{safe_freq}</b>
+                <div style="margin-top:8px; font-size:0.8rem; color:#8E8E98;">
+                    Fréquence : <b style="color:#F4F4F6;">{safe_freq}</b>
                 </div>
-                <div style="margin-top:6px; font-size:0.82rem; color:#CBD5E1; background:rgba(0,0,0,0.28); border:1px solid rgba(148,163,184,0.12); padding:7px 10px; border-radius:9px;">
+                <div style="margin-top:6px; font-size:0.8rem; color:#F4F4F6; background:#0E0E10; border:1px solid #2A2A32; padding:7px 10px; border-radius:4px;">
                     <b>Objectif :</b> {safe_goal}
                 </div>
             </div>
