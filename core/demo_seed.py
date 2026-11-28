@@ -1,6 +1,6 @@
 """
 core/demo_seed.py - Jeu de données de démonstration réaliste (5 élèves tests)
-pour visualiser immédiatement l'ensemble des graphiques (ACWR, EWMA, Monotonie,
+pour visualiser immédiatement l'ensemble des graphiques (ACWR standard, Monotonie,
 Stress tendineux, Dérive technique, Perte de vitesse) en local et sur Streamlit Cloud.
 """
 

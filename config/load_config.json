@@ -31,7 +31,7 @@
     "Victorian",
     "Planche Push-ups"
   ],
-  "ewma": {
+  "acwr_windows": {
     "acute_days": 7,
     "chronic_days": 28,
     "min_chronic_floor": 1.0

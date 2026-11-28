@@ -1,7 +1,7 @@
 """
 ui/dashboard_load.py - Tableau de bord longitudinal (Chantier 4).
 Calcule et visualise :
-- Charge aiguë (EWMA 7j), Charge chronique (EWMA 28j) et Ratio ACWR
+- Charge aiguë (7j), Charge chronique (28j) et Ratio ACWR standard (moyennes mobiles)
 - Monotonie et Contrainte de Foster
 - Volume Hebdomadaire (7 derniers jours) : TUT effectif, Répétitions, sRPE
 """
@@ -36,19 +36,17 @@ def compute_longitudinal_metrics(
     config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Calcule les séries quotidiennes EWMA (7j/28j), ACWR, Monotonie/Contrainte de Foster
+    Calcule les séries quotidiennes de charge aiguë (7j) et chronique (28j),
+    le ratio ACWR standard (moyennes glissantes), la Monotonie/Contrainte de Foster
     et le Volume Hebdomadaire (7 derniers jours).
     """
     cfg = config or load_quantification_config()
-    ewma_cfg = cfg.get("ewma", {})
+    win_cfg = cfg.get("acwr_windows", cfg.get("ewma", {}))
     zones_cfg = cfg.get("acwr_zones", {})
 
-    n_acute = max(1, int(ewma_cfg.get("acute_days", 7)))
-    n_chronic = max(n_acute + 1, int(ewma_cfg.get("chronic_days", 28)))
-    chronic_floor = float(ewma_cfg.get("min_chronic_floor", 1.0))
-
-    lambda_a = 2.0 / float(n_acute + 1)
-    lambda_c = 2.0 / float(n_chronic + 1)
+    n_acute = max(1, int(win_cfg.get("acute_days", 7)))
+    n_chronic = max(n_acute + 1, int(win_cfg.get("chronic_days", 28)))
+    chronic_floor = float(win_cfg.get("min_chronic_floor", 1.0))
 
     today = datetime.utcnow().date()
     parsed_dates = [_parse_log_date(l) for l in logs] if logs else []
@@ -73,26 +71,23 @@ def compute_longitudinal_metrics(
         tut_by_day[d] = tut_by_day.get(d, 0.0) + tut_val
         reps_by_day[d] = reps_by_day.get(d, 0) + reps_val
 
-    ewma_acute: List[float] = []
-    ewma_chronic: List[float] = []
+    acute_series: List[float] = []
+    chronic_series: List[float] = []
     acwr_series: List[float] = []
 
-    prev_a = ext_by_day[date_grid[0]]
-    prev_c = ext_by_day[date_grid[0]]
+    for i in range(len(date_grid)):
+        start_a = max(0, i - n_acute + 1)
+        acute_window_loads = [ext_by_day[date_grid[j]] for j in range(start_a, i + 1)]
+        cur_a = round(float(np.mean(acute_window_loads)), 2) if acute_window_loads else 0.0
 
-    for i, d in enumerate(date_grid):
-        load_d = ext_by_day[d]
-        if i == 0:
-            cur_a = load_d
-            cur_c = load_d
-        else:
-            cur_a = lambda_a * load_d + (1.0 - lambda_a) * prev_a
-            cur_c = lambda_c * load_d + (1.0 - lambda_c) * prev_c
-        prev_a, prev_c = cur_a, cur_c
-        ewma_acute.append(round(cur_a, 2))
-        ewma_chronic.append(round(cur_c, 2))
-        ratio = cur_a / max(cur_c, chronic_floor) if cur_a > 0 else 0.0
-        acwr_series.append(round(ratio, 2))
+        start_c = max(0, i - n_chronic + 1)
+        chronic_window_loads = [ext_by_day[date_grid[j]] for j in range(start_c, i + 1)]
+        cur_c = round(float(np.mean(chronic_window_loads)), 2) if chronic_window_loads else 0.0
+
+        ratio = round(cur_a / max(cur_c, chronic_floor), 2) if cur_a > 0 else 0.0
+        acute_series.append(cur_a)
+        chronic_series.append(cur_c)
+        acwr_series.append(ratio)
 
     last_7_days = [end_date - timedelta(days=k) for k in range(6, -1, -1)]
     week_loads = np.array([ext_by_day.get(d, 0.0) for d in last_7_days], dtype=np.float64)
@@ -111,8 +106,8 @@ def compute_longitudinal_metrics(
     weekly_reps = int(sum(reps_by_day.get(d, 0) for d in last_7_days))
     weekly_srpe = round(sum(srpe_by_day.get(d, 0.0) for d in last_7_days), 1)
 
-    cur_acute = ewma_acute[-1] if ewma_acute else 0.0
-    cur_chronic = ewma_chronic[-1] if ewma_chronic else 0.0
+    cur_acute = acute_series[-1] if acute_series else 0.0
+    cur_chronic = chronic_series[-1] if chronic_series else 0.0
     cur_acwr = acwr_series[-1] if acwr_series else 0.0
 
     sweet_min = float(zones_cfg.get("sweet_spot_min", 0.80))
@@ -139,14 +134,14 @@ def compute_longitudinal_metrics(
         "Date": [d.strftime("%Y-%m-%d") for d in date_grid],
         "Charge du jour": [round(ext_by_day[d], 2) for d in date_grid],
         "Charge sRPE": [round(srpe_by_day[d], 2) for d in date_grid],
-        "Charge récente (7j)": ewma_acute,
-        "Charge habituelle (28j)": ewma_chronic,
+        "Charge récente (7j)": acute_series,
+        "Charge habituelle (28j)": chronic_series,
         "Ratio de charge": acwr_series,
     })
 
     return {
-        "acute_ewma": cur_acute,
-        "chronic_ewma": cur_chronic,
+        "acute_load": cur_acute,
+        "chronic_load": cur_chronic,
         "acwr": cur_acwr,
         "acwr_label": acwr_zone_lbl,
         "acwr_color": acwr_color,
@@ -189,11 +184,11 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:1rem;">
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">Charge aiguë (7j)</div>
-                    <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_ewma']:.1f}</div>
+                    <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
                 </div>
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">Charge chronique (28j)</div>
-                    <div class="cali-kpi-val" style="color:#F4F4F6;">{metrics['chronic_ewma']:.1f}</div>
+                    <div class="cali-kpi-val" style="color:#F4F4F6;">{metrics['chronic_load']:.1f}</div>
                 </div>
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">Ratio de charge</div>
@@ -211,7 +206,7 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:1rem;">
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">Charge récente (7j)</div>
-                    <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_ewma']:.1f}</div>
+                    <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
                 </div>
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">Ratio de charge</div>

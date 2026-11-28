@@ -1,6 +1,6 @@
 """
 services/export_service.py - Exports multi-formats autonomes (CSV UTF-8-SIG & Excel XLSX)
-pour le journal des séances, la synthèse ACWR/EWMA et les calibrations Baselines_3D.
+pour le journal des séances, la synthèse ACWR et les calibrations Baselines_3D.
 """
 
 import io
@@ -116,8 +116,8 @@ def export_workbook_xlsx_bytes(
     ws_acwr = wb.create_sheet(title="Synthese_ACWR")
     if acwr_summary_df is None or acwr_summary_df.empty:
         acwr_summary_df = pd.DataFrame(columns=[
-            "Date", "Charge Externe", "sRPE", "EWMA Aiguë (7j)",
-            "EWMA Chronique (28j)", "ACWR"
+            "Date", "Charge Externe", "sRPE", "Charge Aiguë (7j)",
+            "Charge Chronique (28j)", "ACWR"
         ])
     _write_df_to_sheet(ws_acwr, acwr_summary_df)
 
