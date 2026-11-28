@@ -321,23 +321,11 @@ def render_tab_calibration() -> None:
                                     kin_cal = extract_3d_kinematics_from_video(temp_cal_path)
                                 seg_cal = segment_and_classify_video(kin_cal)
 
+                                from core.calibration import build_calibrated_rom_bounds
+
                                 fig_type_current = sub_chosen["type"].iloc[0] if not sub_chosen.empty else seg_cal["type"]
                                 means_cal, stds_cal = compute_active_feature_vectors(kin_cal, seg_cal["effort_window"])
-
-                                rom_data = None
-                                if fig_type_current == "dynamic":
-                                    filt_c = kin_cal["features_filtered"]
-                                    s_i = seg_cal["effort_window"]["start_idx"]
-                                    e_i = seg_cal["effort_window"]["end_idx"]
-                                    el_act = filt_c["elbow_angle"][s_i:e_i + 1]
-                                    rom_data = {
-                                        "primary_joint": "elbow_angle",
-                                        "min_amplitude_deg": 20.0,
-                                        "lockout_angle": round(float(np.max(el_act)), 1) if len(el_act) > 0 else 165.0,
-                                        "inflection_angle": round(float(np.min(el_act)), 1) if len(el_act) > 0 else 90.0,
-                                        "min_rep_duration_sec": 0.4,
-                                        "max_rep_duration_sec": 9.0,
-                                    }
+                                rom_data = build_calibrated_rom_bounds(kin_cal, seg_cal["effort_window"], fig_type_current)
 
                                 st.session_state.pending_calib_analysis = {
                                     "upload_sig": upload_sig,

@@ -11,8 +11,10 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.auth import normalize_role
+from core.biomechanics import get_pipeline_3d_config
 from core.calibration import (
     VALID_CAMERA_VIEWS,
+    build_calibrated_rom_bounds,
     compute_active_feature_vectors,
     load_baselines_table,
     save_calibrated_slot,
@@ -21,7 +23,6 @@ from core.database import (
     create_training_log,
     detect_student_and_exercise,
     get_coach_athletes,
-    get_gemini_api_key,
     get_training_logs_for_athlete,
     set_active_athlete_in_session,
 )
@@ -538,6 +539,7 @@ def render_tab_studio() -> None:
     sw = _ensure_stopwatch_entry(current_fname)
 
     # Réglages optionnels d'analyse + bouton d'analyse vidéo
+    cfg_3d = get_pipeline_3d_config()
     exo_choices = _get_dynamic_exercise_choices(curr_u)
     c_opt1, c_opt2 = st.columns([1.2, 1.2])
     with c_opt1:
@@ -550,9 +552,9 @@ def render_tab_studio() -> None:
     with c_opt2:
         custom_tol = st.slider(
             "Tolérance de détection (°) :",
-            min_value=8.0,
+            min_value=6.0,
             max_value=25.0,
-            value=15.0,
+            value=float(cfg_3d.get("isometric_tolerance_deg", 12.0)),
             step=1.0,
             key=f"tol_slider_{current_fname}",
         )
@@ -572,33 +574,23 @@ def render_tab_studio() -> None:
                 res["filename"] = current_fname
                 sw["tst_val"] = float(res["tut"])
                 sw["reps"] = int(res["reps"])
-                sw["detected_exo"] = res["exercise_display"]
+                if res.get("exercise_key") is None:
+                    sw["detected_exo"] = "À sélectionner"
+                else:
+                    sw["detected_exo"] = res["exercise_display"]
                 sw["exo_type"] = res.get("type", "isometric")
+                sw["_recalc_exo"] = sw["detected_exo"]
+                sw["_recalc_tol"] = float(custom_tol)
                 sw.pop("_lest_ctx", None)
+                st.session_state[f"val_exo_sel_{current_fname}"] = sw["detected_exo"]
                 st.session_state.biomech_results[current_fname] = res
                 st.session_state.processed_videos.add(current_fname)
-                st.toast(f"{res['exercise_display']} : {sw['tst_val']} s | {sw['reps']} reps")
+                toast_lbl = "Non reconnu" if res.get("exercise_key") is None else res["exercise_display"]
+                st.toast(f"{toast_lbl} : {sw['tst_val']} s | {sw['reps']} reps")
                 time.sleep(0.15)
                 st.rerun()
             except Exception as err_track:
                 st.error(f"Erreur lors de l'analyse vidéo : {err_track}")
-
-    gem_key = get_gemini_api_key()
-    if gem_key:
-        if st.button("Estimation rapide (Gemini Vision)", key=f"gemini_fb_{current_fname}", use_container_width=True):
-            with st.spinner("Estimation rapide en cours..."):
-                from services.gemini_vision import analyze_motion_gemini
-                with temporary_video_file(current_file) as cur_temp:
-                    g_data, _, g_msg = analyze_motion_gemini(cur_temp, gem_key)
-                if g_data:
-                    sw["tst_val"] = float(g_data.get("tut", 0.0))
-                    sw["reps"] = int(g_data.get("reps", 0))
-                    sw["detected_exo"] = g_data.get("exercise_display", auto_exo)
-                    sw["exo_type"] = g_data.get("type", "isometric")
-                    st.toast(f"Estimation : {sw['detected_exo']} | {sw['tst_val']}s | {sw['reps']} reps")
-                    st.rerun()
-                else:
-                    st.warning(g_msg)
 
     # ==========================================================================
     # RÉSULTATS DE L'ANALYSE VIDÉO
@@ -607,11 +599,11 @@ def render_tab_studio() -> None:
 
     bio_cur = st.session_state.biomech_results.get(current_fname, {})
     if bio_cur:
-        det_exo = bio_cur.get("exercise_display", auto_exo)
+        det_exo = bio_cur.get("exercise_display") or "Non reconnu"
         det_type_lbl = "Isométrique" if bio_cur.get("type") == "isometric" else "Dynamique"
         det_tut = float(bio_cur.get("tut", 0.0) or 0.0)
         det_reps = int(bio_cur.get("reps", 0) or 0)
-        det_drift = str(bio_cur.get("drift", "Stable")).replace("⚠️ Repli secours", "Estimation rapide").replace("Repli secours", "Estimation rapide")
+        det_drift = str(bio_cur.get("drift", "Stable"))
 
         render_html(f"""
             <div class="cali-card" style="padding: 12px 14px; margin-bottom: 0.75rem;">
@@ -713,23 +705,30 @@ def render_tab_studio() -> None:
                         button_label="Enregistrer comme figure de référence",
                     )
                     if clicked_b:
-                        means_v, stds_v = compute_active_feature_vectors(kin, effort_w)
-                        ok_b, msg_b = save_calibrated_slot(
-                            exercise_name=det_exo,
-                            camera_view=user_cam_view,
-                            exo_type=bio_cur.get("type", "isometric"),
-                            mean_features=means_v.tolist(),
-                            std_features=stds_v.tolist(),
-                            user=curr_u,
-                            is_shared=False,
-                            quality_report=qc_studio,
-                            qc_confirmed_warning=qc_ack_b,
-                        )
-                        if ok_b:
-                            st.success(f"{det_exo} ({user_cam_view}) enregistré.")
-                            st.rerun()
+                        target_cal_exo = str(sw.get("detected_exo") or det_exo)
+                        if target_cal_exo in ("À sélectionner", "Non reconnu", ""):
+                            st.warning("Sélectionnez d'abord un mouvement dans la liste ci-dessous avant d'enregistrer une figure de référence.")
                         else:
-                            st.error(msg_b)
+                            exo_tp_save = bio_cur.get("type", "isometric")
+                            means_v, stds_v = compute_active_feature_vectors(kin, effort_w)
+                            rom_v = build_calibrated_rom_bounds(kin, effort_w, exo_tp_save)
+                            ok_b, msg_b = save_calibrated_slot(
+                                exercise_name=target_cal_exo,
+                                camera_view=user_cam_view,
+                                exo_type=exo_tp_save,
+                                mean_features=means_v.tolist(),
+                                std_features=stds_v.tolist(),
+                                rom_bounds=rom_v,
+                                user=curr_u,
+                                is_shared=False,
+                                quality_report=qc_studio,
+                                qc_confirmed_warning=qc_ack_b,
+                            )
+                            if ok_b:
+                                st.success(f"{target_cal_exo} ({user_cam_view}) enregistré.")
+                                st.rerun()
+                            else:
+                                st.error(msg_b)
 
     # ==========================================================================
     # VALIDATION DE LA SÉANCE
@@ -745,28 +744,77 @@ def render_tab_studio() -> None:
     if not bio_cur and forced_opt[0] != "auto" and sw.get("_forced_sync") != forced_opt[0]:
         sw["detected_exo"] = forced_opt[0]
         sw["_forced_sync"] = forced_opt[0]
+        st.session_state[f"val_exo_sel_{current_fname}"] = forced_opt[0]
         sw.pop("_lest_ctx", None)
 
-    prefill_exo_name = str(sw.get("detected_exo", auto_exo))
+    valid_exo_names = [label for key, label in exo_choices if key != "auto"]
+    selector_options = ["À sélectionner"] + valid_exo_names + ["Autre (saisie libre)"]
+
+    raw_detected = sw.get("detected_exo")
+    if raw_detected is None and not bio_cur:
+        matched_fn = next((name for name in valid_exo_names if name.lower() == str(auto_exo).strip().lower()), None)
+        raw_detected = matched_fn if matched_fn else "À sélectionner"
+    elif not raw_detected or raw_detected == "Non reconnu":
+        raw_detected = "À sélectionner"
+
+    sel_key = f"val_exo_sel_{current_fname}"
+    if sel_key not in st.session_state:
+        st.session_state[sel_key] = raw_detected if raw_detected in selector_options else "Autre (saisie libre)"
+
+    st.markdown("##### Validation de la séance")
+    chosen_sel_exo = st.selectbox(
+        "Exercice :",
+        options=selector_options,
+        key=sel_key,
+    )
+    if chosen_sel_exo == "Autre (saisie libre)":
+        default_free = raw_detected if raw_detected not in ("À sélectionner", "Non reconnu") and raw_detected not in valid_exo_names else ""
+        val_exo = st.text_input("Nom du mouvement :", value=default_free, key=f"val_exo_free_{current_fname}").strip()
+    else:
+        val_exo = chosen_sel_exo
+
+    if (
+        bio_cur
+        and bio_cur.get("kinematics") is not None
+        and bio_cur.get("segmentation") is not None
+        and chosen_sel_exo not in ("À sélectionner", "Autre (saisie libre)")
+        and (sw.get("_recalc_exo") != chosen_sel_exo or sw.get("_recalc_tol") != float(custom_tol))
+    ):
+        from core.rep_counter import reevaluate_for_exercise
+        re_res = reevaluate_for_exercise(
+            bio_cur["kinematics"],
+            bio_cur["segmentation"],
+            chosen_sel_exo,
+            custom_tolerance=float(custom_tol),
+            user=curr_u,
+        )
+        if re_res is not None:
+            sw["tst_val"] = float(re_res["tut"])
+            sw["reps"] = int(re_res["reps"])
+            sw["exo_type"] = re_res["type"]
+            sw["detected_exo"] = re_res["exercise_display"]
+            bio_cur.update({k: re_res[k] for k in ("exercise_key", "exercise_display", "type", "tut", "reps", "drift", "evaluation", "identification", "fatigue", "status")})
+        sw["_recalc_exo"] = chosen_sel_exo
+        sw["_recalc_tol"] = float(custom_tol)
+        sw.pop("_lest_ctx", None)
+
+    prefill_exo_name = "" if val_exo == "À sélectionner" else str(val_exo)
     lest_ctx_key = (int(default_aid), prefill_exo_name.strip().lower())
     if sw.get("_lest_ctx") != lest_ctx_key:
         sw["added_load_kg"] = _get_last_added_load_for_exercise(curr_u, int(default_aid), prefill_exo_name)
         sw["_lest_ctx"] = lest_ctx_key
 
-    st.markdown("##### Validation de la séance")
     with st.form(key=f"eval_form_{current_fname}"):
-        sel_aid = st.selectbox(
-            "Athlète :",
-            options=opt_ids,
-            index=opt_ids.index(default_aid) if default_aid in opt_ids else 0,
-            format_func=lambda pid: profile_map[pid]["full_name"],
-        )
-        target_ath_obj = profile_map[int(sel_aid)]
-
-        c_ex1, c_ex2 = st.columns([1.4, 1.0])
-        with c_ex1:
-            val_exo = st.text_input("Exercice :", value=str(sw.get("detected_exo", auto_exo)))
-        with c_ex2:
+        c_ath1, c_tp2 = st.columns([1.4, 1.0])
+        with c_ath1:
+            sel_aid = st.selectbox(
+                "Athlète :",
+                options=opt_ids,
+                index=opt_ids.index(default_aid) if default_aid in opt_ids else 0,
+                format_func=lambda pid: profile_map[pid]["full_name"],
+            )
+            target_ath_obj = profile_map[int(sel_aid)]
+        with c_tp2:
             cur_tp = str(bio_cur.get("type", sw.get("exo_type", "isometric")))
             val_type = st.selectbox(
                 "Type :",
@@ -775,11 +823,26 @@ def render_tab_studio() -> None:
                 format_func=lambda x: "Isométrique" if x == "isometric" else "Dynamique",
             )
 
+        recalc_sig = f"{sw.get('_recalc_exo', 'init')}_{sw.get('_recalc_tol', '12')}"
         c_num1, c_num2, c_num3 = st.columns(3)
         with c_num1:
-            val_tut = st.number_input("TUT effectif (s) :" if u_role == "coach" else "Temps sous tension (s) :", min_value=0.0, max_value=3600.0, value=round(float(sw.get("tst_val", 0.0)), 2), step=0.5)
+            val_tut = st.number_input(
+                "TUT effectif (s) :" if u_role == "coach" else "Temps sous tension (s) :",
+                min_value=0.0,
+                max_value=3600.0,
+                value=round(float(sw.get("tst_val", 0.0)), 2),
+                step=0.5,
+                key=f"val_tut_{current_fname}_{recalc_sig}",
+            )
         with c_num2:
-            val_reps = st.number_input("Répétitions :", min_value=0, max_value=200, value=int(sw.get("reps", 0)), step=1)
+            val_reps = st.number_input(
+                "Répétitions :",
+                min_value=0,
+                max_value=200,
+                value=int(sw.get("reps", 0)),
+                step=1,
+                key=f"val_reps_{current_fname}_{recalc_sig}",
+            )
         with c_num3:
             val_lest = st.number_input("Lest (kg) :", min_value=0.0, max_value=200.0, value=float(sw.get("added_load_kg", 0.0)), step=1.25)
 
@@ -816,9 +879,12 @@ def render_tab_studio() -> None:
 
         coach_notes = st.text_input("Notes / Consignes :", placeholder="Ex: Verrouillage strict, bon tempo")
         if st.form_submit_button("Enregistrer la séance", type="primary", use_container_width=True):
-            if val_tut <= 0 and val_reps <= 0:
+            if not val_exo or val_exo == "À sélectionner":
+                st.warning("Veuillez sélectionner un exercice dans la liste avant d'enregistrer la séance.")
+            elif val_tut <= 0 and val_reps <= 0:
                 st.warning("Indiquez un temps sous tension > 0 s ou au moins 1 répétition.")
             else:
+                sw["detected_exo"] = val_exo
                 sw["tst_val"] = float(val_tut)
                 sw["reps"] = int(val_reps)
                 sw["added_load_kg"] = float(val_lest)

@@ -1109,28 +1109,3 @@ def detect_student_and_exercise(filename: str, student_list: List[str]) -> Tuple
             break
 
     return detected_student, detected_exercise if detected_exercise else clean_name
-
-
-def get_gemini_api_key() -> str:
-    """Récupère la clé API Gemini optionnelle (Secrets Streamlit, env, session)."""
-    if HAS_STREAMLIT:
-        try:
-            if hasattr(st, "secrets"):
-                for k in ("GEMINI_API_KEY", "gemini_api_key"):
-                    if k in st.secrets:
-                        return str(st.secrets[k]).strip()
-                if "general" in st.secrets and "gemini_api_key" in st.secrets["general"]:
-                    return str(st.secrets["general"]["gemini_api_key"]).strip()
-        except Exception:
-            pass
-
-    env_k = os.getenv("GEMINI_API_KEY", "").strip()
-    if env_k:
-        return env_k
-
-    if HAS_STREAMLIT:
-        try:
-            return str(st.session_state.get("active_gemini_key", "")).strip()
-        except Exception:
-            pass
-    return ""

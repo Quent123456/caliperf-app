@@ -11,6 +11,33 @@ from typing import Dict, Any, Tuple
 import numpy as np
 
 
+def apply_temporal_dropout_smoothing(
+    mask: np.ndarray,
+    dt: float,
+    smoothing_sec: float = 0.25,
+) -> np.ndarray:
+    """
+    Lissage morphologique anti-micro-coupure : comble les intervalles False
+    d'une durée <= smoothing_sec situés strictement entre deux segments True.
+    """
+    n = len(mask)
+    if n == 0 or dt <= 0 or smoothing_sec <= 0:
+        return mask.copy()
+
+    max_gap_frames = int(round(float(smoothing_sec) / float(dt)))
+    if max_gap_frames <= 0:
+        return mask.copy()
+
+    smoothed = mask.astype(bool).copy()
+    last_true = -1
+    for i in range(n):
+        if smoothed[i]:
+            if last_true != -1 and (i - last_true - 1) <= max_gap_frames:
+                smoothed[last_true:i] = True
+            last_true = i
+    return smoothed
+
+
 def detect_active_effort_window(
     kinematics: Dict[str, Any],
     min_active_duration_sec: float = 0.5
@@ -59,14 +86,7 @@ def detect_active_effort_window(
         raw_active = np.ones(num_frames, dtype=bool)
 
     # Fermeture temporelle pour boucher les coupures courtes (< 0.4s)
-    gap_frames = max(1, int(round(0.4 / dt)))
-    closed_active = raw_active.copy()
-    last_true = -1
-    for i in range(num_frames):
-        if closed_active[i]:
-            if last_true != -1 and (i - last_true) <= gap_frames:
-                closed_active[last_true:i] = True
-            last_true = i
+    closed_active = apply_temporal_dropout_smoothing(raw_active, dt, smoothing_sec=0.4)
 
     active_indices = np.where(closed_active)[0]
     if len(active_indices) == 0:

@@ -103,6 +103,24 @@ def load_exercise_thresholds(config_path: str = DEFAULT_CONFIG_PATH) -> Dict[str
         return json.load(f)
 
 
+def get_pipeline_3d_config(config_path: str = DEFAULT_CONFIG_PATH) -> Dict[str, float]:
+    """Retourne les seuils centralisés du pipeline 3D (rejet 1-NN, TUT ciblé, hystérésis)."""
+    defaults: Dict[str, float] = {
+        "max_1nn_normalized_distance": 3.5,
+        "orient_mismatch_penalty": 150.0,
+        "isometric_tolerance_deg": 12.0,
+        "isometric_dropout_smoothing_sec": 0.25,
+        "dynamic_hysteresis_margin_deg": 12.0,
+        "dynamic_default_lockout_min_deg": 145.0,
+        "dynamic_default_inflection_max_deg": 115.0,
+    }
+    try:
+        raw = load_exercise_thresholds(config_path).get("pipeline_3d") or {}
+    except Exception:
+        raw = {}
+    return {k: float(raw.get(k, v)) for k, v in defaults.items()}
+
+
 def save_exercise_thresholds(data: Dict[str, Any], config_path: str = DEFAULT_CONFIG_PATH) -> bool:
     """Enregistre les seuils mis à jour dans le fichier JSON externe."""
     try:

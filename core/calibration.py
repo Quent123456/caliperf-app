@@ -24,6 +24,7 @@ except ImportError:
     HAS_STREAMLIT = False
 
 from core.auth import is_master_coach, normalize_role
+from core.biomechanics import get_pipeline_3d_config
 from core.database import (
     Baseline3D,
     User,
@@ -57,6 +58,7 @@ FEATURE_KEYS = [
     "hip_angle",
     "trunk_inclination",
     "ventral_dorsal",
+    "knee_angle",
 ]
 
 
@@ -452,7 +454,7 @@ def compute_active_feature_vectors(
     kinematics: Dict[str, Any],
     effort_window: Dict[str, Any]
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Calcule le vecteur moyen (6D) et les écarts-types (6D) sur la fenêtre active."""
+    """Calcule le vecteur moyen (angles 3D intrinsèques) et les écarts-types sur la fenêtre active."""
     s_idx = effort_window.get("start_idx", 0)
     e_idx = effort_window.get("end_idx", max(0, len(kinematics["timestamps"]) - 1))
     filt = kinematics["features_filtered"]
@@ -461,15 +463,57 @@ def compute_active_feature_vectors(
     stds: List[float] = []
 
     for k in FEATURE_KEYS:
+        if k not in filt:
+            means.append(175.0 if k == "knee_angle" else 0.0)
+            stds.append(5.0 if k == "knee_angle" else 1.0)
+            continue
         series = filt[k][s_idx:e_idx + 1]
         if len(series) == 0:
-            means.append(0.0)
-            stds.append(1.0)
+            means.append(175.0 if k == "knee_angle" else 0.0)
+            stds.append(5.0 if k == "knee_angle" else 1.0)
         else:
             means.append(float(np.mean(series)))
             stds.append(max(float(np.std(series)), 1.0))
 
     return np.array(means, dtype=np.float64), np.array(stds, dtype=np.float64)
+
+
+def build_calibrated_rom_bounds(
+    kinematics: Dict[str, Any],
+    effort_window: Dict[str, Any],
+    exo_type: str,
+) -> Dict[str, Any]:
+    """Construit le dictionnaire rom_bounds calibré (bornes isométriques ou ROM dynamique)."""
+    cfg_3d = get_pipeline_3d_config()
+    filt_c = kinematics.get("features_filtered") or {}
+    s_i = int(effort_window.get("start_idx", 0))
+    e_i = int(effort_window.get("end_idx", max(0, len(kinematics.get("timestamps", [])) - 1)))
+
+    if exo_type == "dynamic":
+        el_act = filt_c["elbow_angle"][s_i:e_i + 1] if "elbow_angle" in filt_c else np.array([])
+        return {
+            "primary_joint": "elbow_angle",
+            "min_amplitude_deg": 20.0,
+            "lockout_angle": round(float(np.max(el_act)), 1) if len(el_act) > 0 else 165.0,
+            "inflection_angle": round(float(np.min(el_act)), 1) if len(el_act) > 0 else 90.0,
+            "min_rep_duration_sec": 0.4,
+            "max_rep_duration_sec": 9.0,
+        }
+
+    bounds_deg: Dict[str, List[float]] = {}
+    for k_feat in FEATURE_KEYS:
+        if k_feat == "ventral_dorsal":
+            continue
+        if k_feat in filt_c and len(filt_c[k_feat][s_i:e_i + 1]) > 0:
+            seg_arr = filt_c[k_feat][s_i:e_i + 1]
+            p_lo, p_hi = np.percentile(seg_arr, [10, 90])
+            bounds_deg[k_feat] = [round(float(p_lo), 1), round(float(p_hi), 1)]
+
+    return {
+        "bounds_deg": bounds_deg,
+        "tolerance_deg": float(cfg_3d["isometric_tolerance_deg"]),
+        "dropout_smoothing_sec": float(cfg_3d["isometric_dropout_smoothing_sec"]),
+    }
 
 
 def get_calibrated_prototypes(
@@ -531,25 +575,33 @@ def identify_exercise_1nn(
     forced_exercise: Optional[str] = None,
     user: Optional[Dict[str, Any]] = None,
     db_url: Optional[str] = None,
+    max_distance: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Classifieur 1-NN comparant la vidéo aux prototypes calibrés accessibles en SQL."""
+    """Classifieur 1-NN déterministe sur angles 3D intrinsèques avec seuil de rejet."""
+    cfg_3d = get_pipeline_3d_config()
+    max_dist_threshold = float(
+        max_distance if max_distance is not None else cfg_3d["max_1nn_normalized_distance"]
+    )
+    orient_penalty = float(cfg_3d["orient_mismatch_penalty"])
+
     prototypes = get_calibrated_prototypes(user=user, db_url=db_url)
     detected_type = segmentation.get("type", "isometric")
     effort_win = segmentation.get("effort_window", {})
 
     active_means, active_stds = compute_active_feature_vectors(kinematics, effort_win)
+    has_knee_in_video = "knee_angle" in (kinematics.get("features_filtered") or {})
 
     if not prototypes:
         return {
-            "exercise": forced_exercise or "non_calibre",
-            "display_name": forced_exercise or "Non Calibré",
+            "exercise": forced_exercise or None,
+            "display_name": forced_exercise or "Non reconnu",
             "camera_view": "Profil",
             "type": detected_type,
             "confidence": 0.0,
             "distance": 999.0,
             "matched_prototype": None,
             "status": "uncalibrated",
-            "message": "⚠️ Aucun mouvement calibré accessible. Calibrez vos figures dans l'onglet Calibrage 3D.",
+            "message": "Aucune figure calibrée accessible dans la bibliothèque.",
             "active_means": [round(float(v), 1) for v in active_means],
             "active_stds": [round(float(v), 1) for v in active_stds],
         }
@@ -558,25 +610,67 @@ def identify_exercise_1nn(
     if not candidate_protos:
         candidate_protos = prototypes
 
+    forced_active = False
     if forced_exercise:
-        forced_matches = [p for p in candidate_protos if p.get("exercise", "").lower() == forced_exercise.lower()]
+        forced_matches = [
+            p for p in prototypes if p.get("exercise", "").lower() == forced_exercise.lower()
+        ]
         if forced_matches:
             candidate_protos = forced_matches
+            forced_active = True
 
     distances: List[Tuple[float, Dict[str, Any]]] = []
     for proto in candidate_protos:
         proto_means = np.array(proto["mean_features"], dtype=np.float64)
         proto_stds = np.array(proto["std_features"], dtype=np.float64)
-        orient_mismatch = (active_means[5] * proto_means[5]) < 0
-        diff = (active_means - proto_means) / np.maximum(proto_stds, 1.5)
-        dist = float(np.sqrt(np.sum(diff ** 2)))
+        max_dims = 7 if has_knee_in_video else 6
+        n_dims = min(max_dims, len(active_means), len(proto_means), len(proto_stds))
+        if n_dims < 6:
+            continue
+        a_vec = active_means[:n_dims]
+        p_vec = proto_means[:n_dims]
+        s_vec = proto_stds[:n_dims]
+        orient_mismatch = (a_vec[5] * p_vec[5]) < 0
+        diff = (a_vec - p_vec) / np.maximum(s_vec, 1.5)
+        dist = float(np.sqrt(np.mean(diff ** 2) * 6.0))
         if orient_mismatch:
-            dist += 150.0
+            dist += orient_penalty
         distances.append((dist, proto))
+
+    if not distances:
+        return {
+            "exercise": forced_exercise or None,
+            "display_name": forced_exercise or "Non reconnu",
+            "camera_view": "Profil",
+            "type": detected_type,
+            "confidence": 0.0,
+            "distance": 999.0,
+            "matched_prototype": None,
+            "status": "unrecognized",
+            "active_means": [round(float(v), 1) for v in active_means],
+            "active_stds": [round(float(v), 1) for v in active_stds],
+        }
 
     distances.sort(key=lambda x: x[0])
     best_dist, best_proto = distances[0]
     second_dist = distances[1][0] if len(distances) > 1 else (best_dist + 5.0)
+
+    # Rejet si la distance normalisée au plus proche voisin dépasse le seuil configuré
+    if not forced_active and best_dist > max_dist_threshold:
+        return {
+            "exercise": None,
+            "display_name": "Non reconnu",
+            "camera_view": "Profil",
+            "type": detected_type,
+            "confidence": 0.0,
+            "distance": round(float(best_dist), 2),
+            "threshold": round(float(max_dist_threshold), 2),
+            "matched_prototype": None,
+            "status": "unrecognized",
+            "message": f"Figure hors seuil de confiance (distance {best_dist:.2f} > {max_dist_threshold:.2f}).",
+            "active_means": [round(float(v), 1) for v in active_means],
+            "active_stds": [round(float(v), 1) for v in active_stds],
+        }
 
     if best_dist < 1.2:
         confidence = 0.98
@@ -585,7 +679,7 @@ def identify_exercise_1nn(
     else:
         denom = best_dist + second_dist
         ratio = 1.0 - (best_dist / max(denom, 1e-6))
-        confidence = max(0.60, min(0.95, ratio))
+        confidence = max(0.55, min(0.95, ratio))
 
     return {
         "exercise": best_proto["exercise"],
@@ -594,8 +688,30 @@ def identify_exercise_1nn(
         "type": best_proto.get("type", detected_type),
         "confidence": round(float(confidence), 2),
         "distance": round(float(best_dist), 2),
+        "threshold": round(float(max_dist_threshold), 2),
         "matched_prototype": best_proto,
         "status": "calibrated",
         "active_means": [round(float(v), 1) for v in active_means],
         "active_stds": [round(float(v), 1) for v in active_stds],
     }
+
+
+def match_baseline_3d(
+    kinematics: Dict[str, Any],
+    segmentation: Dict[str, Any],
+    baselines_path: Optional[str] = None,
+    forced_exercise: Optional[str] = None,
+    user: Optional[Dict[str, Any]] = None,
+    db_url: Optional[str] = None,
+    max_distance: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Alias explicite du classifieur 1-NN 3D avec seuil de rejet."""
+    return identify_exercise_1nn(
+        kinematics=kinematics,
+        segmentation=segmentation,
+        baselines_path=baselines_path,
+        forced_exercise=forced_exercise,
+        user=user,
+        db_url=db_url,
+        max_distance=max_distance,
+    )

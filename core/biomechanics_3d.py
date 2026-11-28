@@ -194,6 +194,7 @@ def _run_3d_extraction_from_video(
         raw_arm_abduct: List[float] = []
         raw_elbow: List[float] = []
         raw_hip: List[float] = []
+        raw_knee: List[float] = []
         raw_trunk_tilt: List[float] = []
         raw_ventral_dorsal: List[float] = []
         raw_hip_y: List[float] = []
@@ -301,6 +302,11 @@ def _run_3d_extraction_from_video(
                 hip_r = compute_angle_3d(p_sh_r, p_hip_r, p_kn_r)
                 hip_ang = 0.5 * (hip_l + hip_r)
 
+                # 4b. Angle du genou (flexion/extension jambes) : hanche-genou-cheville
+                kn_l = compute_angle_3d(p_hip_l, p_kn_l, p_ak_l)
+                kn_r = compute_angle_3d(p_hip_r, p_kn_r, p_ak_r)
+                knee_ang = 0.5 * (kn_l + kn_r)
+
                 # 5. Inclinaison du tronc / horizontale (0° = horizontal, 90° = vertical)
                 trunk_tilt = compute_trunk_horizontal_inclination_3d(sh_mid, hip_mid)
 
@@ -312,6 +318,7 @@ def _run_3d_extraction_from_video(
                 raw_arm_abduct.append(arm_abduct)
                 raw_elbow.append(elbow_ang)
                 raw_hip.append(hip_ang)
+                raw_knee.append(knee_ang)
                 raw_trunk_tilt.append(trunk_tilt)
                 raw_ventral_dorsal.append(vd_orient)
                 raw_hip_y.append(float(hip_mid[1]))
@@ -333,6 +340,7 @@ def _run_3d_extraction_from_video(
                 raw_arm_abduct.append(raw_arm_abduct[-1] if raw_arm_abduct else 15.0)
                 raw_elbow.append(raw_elbow[-1] if raw_elbow else 180.0)
                 raw_hip.append(raw_hip[-1] if raw_hip else 170.0)
+                raw_knee.append(raw_knee[-1] if raw_knee else 175.0)
                 raw_trunk_tilt.append(raw_trunk_tilt[-1] if raw_trunk_tilt else 0.0)
                 raw_ventral_dorsal.append(raw_ventral_dorsal[-1] if raw_ventral_dorsal else 1.0)
                 raw_hip_y.append(raw_hip_y[-1] if raw_hip_y else 0.0)
@@ -348,6 +356,7 @@ def _run_3d_extraction_from_video(
             raw_arm_abduct = [15.0]
             raw_elbow = [180.0]
             raw_hip = [170.0]
+            raw_knee = [175.0]
             raw_trunk_tilt = [0.0]
             raw_ventral_dorsal = [1.0]
             raw_hip_y = [0.0]
@@ -360,6 +369,7 @@ def _run_3d_extraction_from_video(
         arr_arm_abd = np.array(raw_arm_abduct, dtype=np.float64)
         arr_elbow = np.array(raw_elbow, dtype=np.float64)
         arr_hip = np.array(raw_hip, dtype=np.float64)
+        arr_knee = np.array(raw_knee, dtype=np.float64)
         arr_trunk = np.array(raw_trunk_tilt, dtype=np.float64)
         arr_vd = np.array(raw_ventral_dorsal, dtype=np.float64)
         arr_hip_y = np.array(raw_hip_y, dtype=np.float64)
@@ -368,6 +378,7 @@ def _run_3d_extraction_from_video(
         filt_arm_abd = apply_butterworth_filter_1d(arr_arm_abd, effective_fps)
         filt_elbow = apply_butterworth_filter_1d(arr_elbow, effective_fps)
         filt_hip = apply_butterworth_filter_1d(arr_hip, effective_fps)
+        filt_knee = apply_butterworth_filter_1d(arr_knee, effective_fps)
         filt_trunk = apply_butterworth_filter_1d(arr_trunk, effective_fps)
         # Pour ventral/dorsal, lissage médian/moyenne
         filt_vd = np.sign(apply_butterworth_filter_1d(arr_vd, effective_fps, cutoff_hz=1.0))
@@ -398,6 +409,7 @@ def _run_3d_extraction_from_video(
                 "arm_abduction": arr_arm_abd,
                 "elbow_angle": arr_elbow,
                 "hip_angle": arr_hip,
+                "knee_angle": arr_knee,
                 "trunk_inclination": arr_trunk,
                 "ventral_dorsal": arr_vd,
                 "hip_y": arr_hip_y
@@ -407,6 +419,7 @@ def _run_3d_extraction_from_video(
                 "arm_abduction": filt_arm_abd,
                 "elbow_angle": filt_elbow,
                 "hip_angle": filt_hip,
+                "knee_angle": filt_knee,
                 "trunk_inclination": filt_trunk,
                 "ventral_dorsal": filt_vd,
                 "hip_vertical_velocity": filt_hip_vel
@@ -426,10 +439,10 @@ def _run_3d_extraction_from_video(
 
 if HAS_STREAMLIT:
     @st.cache_data(show_spinner=False, max_entries=15, ttl=3600)
-    def _extract_3d_kinematics_cached(video_path: str, video_hash: str, schema_version: int = 2) -> Dict[str, Any]:
+    def _extract_3d_kinematics_cached(video_path: str, video_hash: str, schema_version: int = 3) -> Dict[str, Any]:
         return _run_3d_extraction_from_video(video_path)
 else:
-    def _extract_3d_kinematics_cached(video_path: str, video_hash: str, schema_version: int = 2) -> Dict[str, Any]:
+    def _extract_3d_kinematics_cached(video_path: str, video_hash: str, schema_version: int = 3) -> Dict[str, Any]:
         return _run_3d_extraction_from_video(video_path)
 
 
@@ -439,4 +452,4 @@ def extract_3d_kinematics_from_video(video_path: str) -> Dict[str, Any]:
     Utilise le cache si la vidéo a déjà été analysée (recalcul instantané < 0.01s).
     """
     v_hash = compute_video_hash(video_path)
-    return _extract_3d_kinematics_cached(video_path, v_hash, schema_version=2)
+    return _extract_3d_kinematics_cached(video_path, v_hash, schema_version=3)

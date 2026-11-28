@@ -9,6 +9,15 @@
     "cutoff_frequency_hz": 3.5,
     "min_frames_for_butterworth": 12
   },
+  "pipeline_3d": {
+    "max_1nn_normalized_distance": 3.5,
+    "orient_mismatch_penalty": 150.0,
+    "isometric_tolerance_deg": 12.0,
+    "isometric_dropout_smoothing_sec": 0.25,
+    "dynamic_hysteresis_margin_deg": 12.0,
+    "dynamic_default_lockout_min_deg": 145.0,
+    "dynamic_default_inflection_max_deg": 115.0
+  },
   "exercises": {
     "full_planche": {
       "display_name": "Full Planche",

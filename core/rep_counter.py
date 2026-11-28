@@ -1,11 +1,10 @@
 """
-core/rep_counter.py - Machine à états cinématique, comptage de répétitions robuste & Fusion IA
+core/rep_counter.py - Machine à états cinématique, comptage de répétitions avec hystérésis & Pipeline 3D local
 Gère :
-  - Mode Isométrique : TUT effectif, stabilité des hanches, dérive angulaire.
-  - Mode Dynamique : Comptage robuste de répétitions par détection de pics/vallées (scipy.signal.find_peaks),
-    garantissant la validation de chaque cycle réalisé sans rejet arbitraire.
-  - Fusion Hybride Optimale : Combine la précision cinématique MediaPipe avec la vision sémantique Gemini Flash.
-  - Mode Traitement par lot ultra-rapide (< 3-5s par vidéo en parallèle).
+  - Mode Isométrique ciblé : TUT effectif borné aux angles calibrés + lissage anti-micro-coupure.
+  - Mode Dynamique avec hystérésis : Validation stricte par passage seuil bas ET retour verrouillage haut.
+  - Pipeline 100 % déterministe (MediaPipe 3D + OpenCV + Bibliothèque calibrée).
+  - Traitement par lot borné en RAM.
 """
 
 import os
@@ -13,13 +12,7 @@ import json
 from typing import Dict, Any, List, Optional, Tuple, Callable
 import numpy as np
 
-try:
-    from scipy.signal import find_peaks
-    HAS_SCIPY_PEAKS = True
-except ImportError:
-    HAS_SCIPY_PEAKS = False
-
-from core.biomechanics import load_exercise_thresholds, save_exercise_thresholds, extract_kinematics_from_video
+from core.biomechanics import load_exercise_thresholds, save_exercise_thresholds, extract_kinematics_from_video, get_pipeline_3d_config
 
 
 def evaluate_isometric_figure(
@@ -166,11 +159,13 @@ def evaluate_dynamic_movement(
     custom_thresholds: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
-    Évalue un mouvement dynamique (Tractions, Pompes, Planche Push-ups).
-    Utilise find_peaks avec amplitude minimale (prominence) pour détecter chaque cycle
-    de flexion-extension réalisé par l'athlète sans rejet arbitraire.
+    Évalue un mouvement dynamique (Tractions, Pompes, Planche Push-ups) avec hystérésis
+    explicite : passage par le seuil d'inflexion bas ET retour au seuil de verrouillage haut.
     """
+    from core.metrics import count_reps_with_hysteresis
+
     config = custom_thresholds or load_exercise_thresholds()
+    cfg_3d = get_pipeline_3d_config()
     exo_cfg = config.get("exercises", {}).get(exercise_key)
 
     if not exo_cfg:
@@ -181,72 +176,33 @@ def evaluate_dynamic_movement(
     max_rep_sec = float(timing_cfg.get("max_rep_duration_sec", 9.0))
     min_amplitude = float(exo_cfg.get("min_amplitude_deg", 20.0))
 
+    phases_cfg = exo_cfg.get("phases") or {}
+    low_t = float(cfg_3d.get("dynamic_default_inflection_max_deg", 115.0))
+    high_t = float(cfg_3d.get("dynamic_default_lockout_min_deg", 145.0))
+    for p_name, p_vals in phases_cfg.items():
+        if isinstance(p_vals, dict):
+            if "elbow_max" in p_vals:
+                low_t = float(p_vals["elbow_max"])
+            if "elbow_min" in p_vals:
+                high_t = float(p_vals["elbow_min"])
+
     timestamps = kinematics["timestamps"]
-    dt = kinematics["dt"]
-    fps = kinematics["fps"]
+    dt = float(kinematics["dt"])
     elbow = kinematics["angles_filtered"]["elbow"]
-    hip_y = kinematics["angles_filtered"]["hip_y"]
     num_frames = len(timestamps)
 
-    completed_reps: List[Dict[str, Any]] = []
-    active_mask = np.zeros(num_frames, dtype=bool)
-
-    if num_frames >= 5:
-        # Signal inversé : les flexions maximales (coude plié) deviennent des pics positifs
-        inverted_elbow = 180.0 - elbow
-
-        min_distance_frames = max(2, int(round(min_rep_sec * fps)))
-
-        if HAS_SCIPY_PEAKS:
-            # 1. Détection des répétitions via l'angle du coude
-            peaks, props = find_peaks(
-                inverted_elbow,
-                prominence=min_amplitude,
-                distance=min_distance_frames
-            )
-
-            # 2. Complément de détection via le déplacement vertical des hanches si traction
-            if len(peaks) == 0 and exercise_key == "pull_ups":
-                inverted_hip = np.max(hip_y) - hip_y
-                peaks, props = find_peaks(
-                    inverted_hip,
-                    prominence=0.08,
-                    distance=min_distance_frames
-                )
-
-            for rep_idx, p_idx in enumerate(peaks):
-                # Trouver le début (vallée à gauche) et la fin (vallée à droite)
-                left_bound = max(0, p_idx - int(round(max_rep_sec * 0.5 * fps)))
-                right_bound = min(num_frames - 1, p_idx + int(round(max_rep_sec * 0.5 * fps)))
-
-                # Début = minimum local d'inflexion à gauche
-                start_i = left_bound + int(np.argmin(inverted_elbow[left_bound:p_idx + 1]))
-                # Fin = minimum local d'inflexion à droite
-                end_i = p_idx + int(np.argmin(inverted_elbow[p_idx:right_bound + 1]))
-
-                dur = (end_i - start_i) * dt
-                if dur < min_rep_sec:
-                    dur = min_rep_sec
-
-                active_mask[start_i:end_i + 1] = True
-
-                t_start = round(float(timestamps[start_i]), 2)
-                t_end = round(float(timestamps[end_i]), 2)
-                t_inf = round(float(timestamps[p_idx]), 2)
-
-                t_phase1 = max(0.1, round(t_inf - t_start, 2))
-                t_phase2 = max(0.1, round(t_end - t_inf, 2))
-
-                completed_reps.append({
-                    "rep_number": rep_idx + 1,
-                    "start_time": t_start,
-                    "end_time": t_end,
-                    "duration": round(float(dur), 2),
-                    "inflection_angle": round(float(elbow[p_idx]), 1),
-                    "t_phase_1": t_phase1,
-                    "t_phase_2": t_phase2,
-                    "tempo_label": f"{t_phase1}s / {t_phase2}s"
-                })
+    completed_reps, active_mask = count_reps_with_hysteresis(
+        signal=elbow,
+        timestamps=timestamps,
+        dt=dt,
+        s_idx=0,
+        e_idx=max(0, num_frames - 1),
+        low_thresh=low_t,
+        high_thresh=high_t,
+        min_amplitude=min_amplitude,
+        min_rep_sec=min_rep_sec,
+        max_rep_sec=max_rep_sec,
+    )
 
     active_tut = sum(r["duration"] for r in completed_reps)
     avg_dur = round(active_tut / len(completed_reps), 2) if completed_reps else 0.0
@@ -260,7 +216,8 @@ def evaluate_dynamic_movement(
         "active_tut": round(float(active_tut), 2),
         "average_rep_duration": avg_dur,
         "active_frames_mask": active_mask,
-        "reps_timestamps": [r["end_time"] for r in completed_reps]
+        "reps_timestamps": [r["end_time"] for r in completed_reps],
+        "hysteresis_bounds": {"low_thresh": round(low_t, 1), "high_thresh": round(high_t, 1)},
     }
 
 
@@ -318,21 +275,31 @@ def analyze_single_video_pipeline(
     video_path: str,
     api_key: str = "",
     forced_exercise: Optional[str] = None,
-    custom_tolerance: float = 15.0,
+    custom_tolerance: Optional[float] = None,
     user: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Exécute le pipeline 100% local, déterministe et ultra-rapide (< 2.5s) :
+    Exécute le pipeline 100 % local et déterministe :
     1. Extraction cinématique 3D métrique via pose_world_landmarks et filtrage Butterworth.
-    2. Découpage automatique de la fenêtre d'effort (Auto-Trimming) et séparation Statique vs Dynamique.
-    3. Reconnaissance d'exercice par Plus Proche Voisin Normalisé (1-NN) contre les prototypes multi-angles.
-    4. Quantification exacte du TUT effectif, des répétitions et de la fatigue intra-série.
+    2. Découpage automatique de la fenêtre d'effort et séparation Statique vs Dynamique.
+    3. Reconnaissance 1-NN sur angles 3D invariants avec seuil de rejet.
+    4. Quantification exacte du TUT effectif, des répétitions par hystérésis et de la fatigue.
     """
     from core.biomechanics_3d import extract_3d_kinematics_from_video
     from core.segmentation import segment_and_classify_video
     from core.calibration import identify_exercise_1nn
-    from core.metrics import evaluate_isometric_3d, evaluate_dynamic_3d
+    from core.metrics import (
+        evaluate_dynamic_3d,
+        evaluate_isometric_3d,
+        evaluate_uncalibrated_isometric_3d,
+    )
     from core.fatigue_analysis import analyze_intra_set_fatigue
+
+    tol_val = (
+        float(custom_tolerance)
+        if custom_tolerance is not None else
+        float(get_pipeline_3d_config()["isometric_tolerance_deg"])
+    )
 
     # 1. Extraction 3D avec cache sur hash vidéo
     kin_3d = extract_3d_kinematics_from_video(video_path)
@@ -340,42 +307,54 @@ def analyze_single_video_pipeline(
     # 2. Segmentation temporelle et classification statique/dynamique
     segmentation = segment_and_classify_video(kin_3d)
 
-    # 3. Identification 1-NN multi-angles (prototypes calibrés scopés à l'utilisateur)
+    # 3. Identification 1-NN multi-angles avec seuil de rejet
     ident = identify_exercise_1nn(kin_3d, segmentation, forced_exercise=forced_exercise, user=user)
     proto = ident.get("matched_prototype")
-    is_uncalibrated = (proto is None or ident.get("status") == "uncalibrated")
+    is_unrecognized = (
+        proto is None
+        or ident.get("exercise") is None
+        or ident.get("status") in ("uncalibrated", "unrecognized")
+    )
 
-    # 4. Quantification biomécanique
-    final_type = ident.get("type", "isometric")
+    # 4. Quantification biomécanique déterministe (zéro repli fictif)
+    final_type = ident.get("type", segmentation.get("type", "isometric"))
     eval_res: Dict[str, Any] = {}
     final_tut = 0.0
     final_reps = 0
     drift_str = "Stable"
     status_str = "✅ 3D Calibré"
 
-    if is_uncalibrated:
-        drift_str = "⚠️ Aucune figure calibrée dans la bibliothèque"
-        status_str = "⏳ Non Calibré"
-        if segmentation.get("effort_window", {}).get("duration", 0.0) > 0.5:
-            final_tut = round(segmentation["effort_window"]["duration"] * 0.75, 2)
+    if is_unrecognized:
+        status_str = "⏳ Non reconnu"
+        if final_type == "dynamic":
+            eval_res = evaluate_dynamic_3d(
+                kin_3d,
+                segmentation,
+                {"exercise": None, "display_name": "Non reconnu", "rom_bounds": None},
+            )
+            final_tut = float(eval_res.get("active_tut", 0.0))
+            final_reps = int(eval_res.get("valid_reps_count", 0))
+            drift_str = f"Non reconnu • {final_reps} reps mesurées"
+        else:
+            eval_res = evaluate_uncalibrated_isometric_3d(kin_3d, segmentation)
+            final_tut = float(eval_res.get("effective_tut", 0.0))
+            final_reps = 0
+            drift_str = f"Non reconnu • Maintien mesuré ({final_tut}s)"
     else:
         if final_type == "isometric":
-            eval_res = evaluate_isometric_3d(kin_3d, segmentation, proto, tolerance_deg=custom_tolerance)
+            eval_res = evaluate_isometric_3d(kin_3d, segmentation, proto, tolerance_deg=tol_val)
             final_tut = float(eval_res.get("effective_tut", 0.0))
             final_reps = 0
             drift_data = eval_res.get("angular_drift", {})
             if drift_data:
                 drift_str = f"{drift_data.get('alignment_drift_deg', 0.0):+0.1f}° alignement | Max: {eval_res.get('max_continuous_hold', 0.0)}s"
             else:
-                drift_str = f"Maintien stable ({final_tut}s)"
+                drift_str = f"Maintien ciblé ({final_tut}s)"
         else:
             eval_res = evaluate_dynamic_3d(kin_3d, segmentation, proto)
             final_tut = float(eval_res.get("active_tut", 0.0))
             final_reps = int(eval_res.get("valid_reps_count", 0))
             drift_str = f"Tempo : {eval_res.get('average_rep_duration', 0.0)}s/rep ({final_reps} reps)"
-
-        if final_tut == 0.0 and segmentation.get("effort_window", {}).get("duration", 0.0) > 0.5:
-            final_tut = round(segmentation["effort_window"]["duration"] * 0.75, 2)
 
     # 5. Indice de fatigue intra-série (dérive Δθ ou perte de vélocité %)
     fatigue_res = analyze_intra_set_fatigue(kin_3d, segmentation, evaluation=eval_res, exo_type=final_type)
@@ -383,21 +362,87 @@ def analyze_single_video_pipeline(
     return {
         "video_path": video_path,
         "filename": os.path.basename(video_path),
-        "exercise_key": ident["exercise"],
-        "exercise_display": ident["display_name"],
+        "exercise_key": None if is_unrecognized else ident.get("exercise"),
+        "exercise_display": "Non reconnu" if is_unrecognized else ident.get("display_name", ident.get("exercise")),
         "camera_view": ident.get("camera_view", "Profil"),
         "type": final_type,
         "tut": round(float(final_tut), 2),
         "reps": int(final_reps),
         "drift": drift_str[:65],
-        "confidence": ident.get("confidence", 0.0 if is_uncalibrated else 0.95),
+        "confidence": float(ident.get("confidence", 0.0 if is_unrecognized else 0.95)),
         "kinematics": kin_3d,
         "segmentation": segmentation,
         "evaluation": eval_res,
         "identification": ident,
         "fatigue": fatigue_res,
-        "ai_data": None,
-        "status": status_str
+        "status": status_str,
+    }
+
+
+def reevaluate_for_exercise(
+    kinematics: Dict[str, Any],
+    segmentation: Dict[str, Any],
+    exercise_name: str,
+    custom_tolerance: Optional[float] = None,
+    user: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Réévalue instantanément une cinématique déjà extraite contre une figure calibrée
+    choisie manuellement après analyse (ex. sélection isométrique depuis Studio).
+    Retourne None si l'exercice n'a pas de prototype calibré correspondant.
+    """
+    from core.calibration import identify_exercise_1nn
+    from core.metrics import evaluate_dynamic_3d, evaluate_isometric_3d
+    from core.fatigue_analysis import analyze_intra_set_fatigue
+
+    clean_name = str(exercise_name or "").strip()
+    if not clean_name or clean_name in ("À sélectionner", "Non reconnu"):
+        return None
+
+    ident = identify_exercise_1nn(
+        kinematics,
+        segmentation,
+        forced_exercise=clean_name,
+        user=user,
+    )
+    proto = ident.get("matched_prototype")
+    if proto is None or str(proto.get("exercise", "")).strip().lower() != clean_name.lower():
+        return None
+
+    tol_val = (
+        float(custom_tolerance)
+        if custom_tolerance is not None else
+        float(get_pipeline_3d_config()["isometric_tolerance_deg"])
+    )
+    final_type = str(proto.get("type", segmentation.get("type", "isometric")))
+
+    if final_type == "isometric":
+        eval_res = evaluate_isometric_3d(kinematics, segmentation, proto, tolerance_deg=tol_val)
+        final_tut = float(eval_res.get("effective_tut", 0.0))
+        final_reps = 0
+        drift_data = eval_res.get("angular_drift", {})
+        drift_str = (
+            f"{drift_data.get('alignment_drift_deg', 0.0):+0.1f}° alignement | Max: {eval_res.get('max_continuous_hold', 0.0)}s"
+            if drift_data else f"Maintien ciblé ({final_tut}s)"
+        )
+    else:
+        eval_res = evaluate_dynamic_3d(kinematics, segmentation, proto)
+        final_tut = float(eval_res.get("active_tut", 0.0))
+        final_reps = int(eval_res.get("valid_reps_count", 0))
+        drift_str = f"Tempo : {eval_res.get('average_rep_duration', 0.0)}s/rep ({final_reps} reps)"
+
+    fatigue_res = analyze_intra_set_fatigue(kinematics, segmentation, evaluation=eval_res, exo_type=final_type)
+    return {
+        "exercise_key": proto["exercise"],
+        "exercise_display": proto.get("display_name", proto["exercise"]),
+        "type": final_type,
+        "tut": round(float(final_tut), 2),
+        "reps": int(final_reps),
+        "drift": drift_str[:65],
+        "evaluation": eval_res,
+        "identification": ident,
+        "fatigue": fatigue_res,
+        "status": "✅ 3D Calibré",
     }
 
 
@@ -432,20 +477,19 @@ def process_video_batch_parallel(
             return idx, {
                 "video_path": path,
                 "filename": os.path.basename(path),
-                "exercise_key": "full_planche",
-                "exercise_display": "Auto-Détecté",
+                "exercise_key": None,
+                "exercise_display": "Non reconnu",
                 "type": "isometric",
-                "tut": 3.0,
+                "tut": 0.0,
                 "reps": 0,
-                "drift": f"Analyse secours : {str(e)[:30]}",
-                "confidence": 0.8,
+                "drift": f"Erreur d'analyse : {str(e)[:40]}",
+                "confidence": 0.0,
                 "camera_view": "Profil",
                 "kinematics": None,
                 "segmentation": None,
                 "evaluation": {},
                 "fatigue": {"available": False},
-                "ai_data": None,
-                "status": "⚠️ Repli secours"
+                "status": "⚠️ Erreur vidéo",
             }
         finally:
             if cleanup_after:
@@ -496,20 +540,19 @@ def process_uploaded_batch_streaming(
             res = {
                 "video_path": "",
                 "filename": orig_name,
-                "exercise_key": "full_planche",
-                "exercise_display": "Auto-Détecté",
+                "exercise_key": None,
+                "exercise_display": "Non reconnu",
                 "type": "isometric",
-                "tut": 3.0,
+                "tut": 0.0,
                 "reps": 0,
-                "drift": f"Analyse secours : {str(e)[:30]}",
-                "confidence": 0.8,
+                "drift": f"Erreur d'analyse : {str(e)[:40]}",
+                "confidence": 0.0,
                 "camera_view": "Profil",
                 "kinematics": None,
                 "segmentation": None,
                 "evaluation": {},
                 "fatigue": {"available": False},
-                "ai_data": None,
-                "status": "⚠️ Repli secours"
+                "status": "⚠️ Erreur vidéo",
             }
 
         results.append(res)

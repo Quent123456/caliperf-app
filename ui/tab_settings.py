@@ -10,7 +10,6 @@ import streamlit as st
 from core.auth import normalize_role
 from core.calibration import export_baselines_json, load_baselines_table
 from core.database import (
-    get_gemini_api_key,
     get_training_logs_for_athlete,
     logout_user_from_session,
     purge_demo_athletes_for_coach,
@@ -86,15 +85,6 @@ def render_tab_settings() -> None:
     sess_cfg = st.session_state.get("session_settings", {"auto_advance": True})
 
     with st.form("settings_full_form"):
-        st.markdown("##### Option d'analyse vidéo complémentaire")
-        gem_key_input = st.text_input(
-            "Clé API Gemini (optionnel) :",
-            value=get_gemini_api_key(),
-            type="password",
-            help="Active l'option d'estimation complémentaire dans le Studio."
-        )
-
-        render_html("<hr style='border:0; border-top:1px solid rgba(148,163,184,0.14); margin: 0.9rem 0;'>")
         st.markdown("##### Confort d'utilisation du Studio")
         auto_adv = st.checkbox(
             "Passer automatiquement à la vidéo suivante après enregistrement",
@@ -102,7 +92,6 @@ def render_tab_settings() -> None:
         )
 
         if st.form_submit_button("Enregistrer les réglages", type="primary", use_container_width=True):
-            st.session_state.active_gemini_key = gem_key_input.strip()
             st.session_state.session_settings = {"auto_advance": auto_adv}
             st.toast("Réglages enregistrés.")
             time.sleep(0.25)
