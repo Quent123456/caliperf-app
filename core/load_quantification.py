@@ -3,10 +3,12 @@ core/load_quantification.py - Calcul déterministe de la charge externe (UA), sR
 et configuration externalisée (config/load_config.json) pour CaliPerf.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOAD_CONFIG_PATH = os.path.join(_PROJECT_ROOT, "config", "load_config.json")
