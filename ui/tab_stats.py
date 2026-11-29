@@ -22,6 +22,7 @@ from services.export_service import (
     export_workbook_xlsx_bytes,
     generate_athlete_pdf_report,
 )
+from ui.copy_fr import EMPTY_STATS_ACTION, EMPTY_STATS_DESC, EMPTY_STATS_TITLE
 from ui.dashboard_load import render_longitudinal_dashboard
 from ui.theme import lucide_icon, render_empty_state, render_html
 
@@ -169,9 +170,9 @@ def render_tab_stats() -> None:
 
     if not logs:
         render_empty_state(
-            title="Aucune séance pour le moment",
-            description="Aucune séance pour le moment. Analyse une vidéo dans le Studio ou ajoute une série manuellement pour démarrer le suivi.",
-            action_label="Ouvrir le Studio",
+            title=EMPTY_STATS_TITLE,
+            description=EMPTY_STATS_DESC,
+            action_label=EMPTY_STATS_ACTION,
             target_tab="🎥 Studio",
             icon="bar-chart-2",
             key="empty_stats_go_studio",

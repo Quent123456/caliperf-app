@@ -19,6 +19,7 @@ from core.database import (
     update_athlete_for_coach,
     update_user_profile_sql,
 )
+from ui.copy_fr import EMPTY_ATHLETES_DESC, EMPTY_ATHLETES_TITLE
 from ui.theme import lucide_icon, render_empty_state, render_html
 
 
@@ -151,9 +152,9 @@ def render_tab_athletes() -> None:
     athletes = get_coach_athletes(u_id)
     if not athletes:
         render_empty_state(
-            title="Aucun élève pour le moment",
-            description="Ajoutez un élève ci-dessus ou partagez votre lien d'invitation pour qu'il rejoigne votre groupe d'entraînement.",
-            icon="",
+            title=EMPTY_ATHLETES_TITLE,
+            description=EMPTY_ATHLETES_DESC,
+            icon="users",
         )
         return
 

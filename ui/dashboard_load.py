@@ -14,6 +14,18 @@ import streamlit as st
 
 from core.auth import normalize_role
 from core.load_quantification import filter_and_quantify_session_logs, load_quantification_config
+from ui.copy_fr import (
+    LABEL_ACUTE_LOAD_ATHLETE,
+    LABEL_ACUTE_LOAD_COACH,
+    LABEL_ACWR_OPTIMAL_RANGE,
+    LABEL_ACWR_TITLE,
+    LABEL_CHRONIC_LOAD_ATHLETE,
+    LABEL_CHRONIC_LOAD_COACH,
+    LABEL_FOSTER_TITLE,
+    LABEL_SKILL_SUB,
+    LABEL_SKILL_VOLUME_ATHLETE,
+    LABEL_SKILL_VOLUME_COACH,
+)
 from ui.theme import lucide_icon, render_html
 
 
@@ -209,26 +221,26 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
         render_html(f"""
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:1rem;">
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Charge aiguë (7j)</div>
+                    <div class="cali-kpi-lbl">{LABEL_ACUTE_LOAD_COACH}</div>
                     <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Charge chronique (28j)</div>
+                    <div class="cali-kpi-lbl">{LABEL_CHRONIC_LOAD_COACH}</div>
                     <div class="cali-kpi-val" style="color:#F4F4F6;">{metrics['chronic_load']:.1f}</div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Ratio de charge</div>
+                    <div class="cali-kpi-lbl">{LABEL_ACWR_TITLE}</div>
                     <div class="cali-kpi-val" style="color:{metrics['acwr_color']};">{metrics['acwr']:.2f}</div>
-                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Zone optimale : 0.8 – 1.3</div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">{LABEL_ACWR_OPTIMAL_RANGE}</div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Monotonie / Contrainte</div>
+                    <div class="cali-kpi-lbl">{LABEL_FOSTER_TITLE}</div>
                     <div class="cali-kpi-val" style="font-size:1.15rem;color:#F4F4F6;">{metrics['foster_monotony']:.2f} <span style="font-size:0.78rem;color:#8E8E98;">| {metrics['foster_strain']:.0f}</span></div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Volume Technique (7j)</div>
+                    <div class="cali-kpi-lbl">{LABEL_SKILL_VOLUME_COACH}</div>
                     <div class="cali-kpi-val" style="color:#38BDF8;">{metrics['weekly_skill_min']:.1f} <span style="font-size:0.75rem;color:#8E8E98;">min</span></div>
-                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Équilibre isolé (0 ACWR)</div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">{LABEL_SKILL_SUB}</div>
                 </div>
             </div>
         """)
@@ -236,18 +248,18 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
         render_html(f"""
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:1rem;">
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Charge récente (7j)</div>
+                    <div class="cali-kpi-lbl">{LABEL_ACUTE_LOAD_ATHLETE}</div>
                     <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Ratio de charge</div>
+                    <div class="cali-kpi-lbl">{LABEL_ACWR_TITLE}</div>
                     <div class="cali-kpi-val" style="color:{metrics['acwr_color']};">{metrics['acwr']:.2f}</div>
-                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Zone optimale : 0.8 – 1.3</div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">{LABEL_ACWR_OPTIMAL_RANGE}</div>
                 </div>
                 <div class="cali-kpi-tile">
-                    <div class="cali-kpi-lbl">Volume Équilibre (7j)</div>
+                    <div class="cali-kpi-lbl">{LABEL_SKILL_VOLUME_ATHLETE}</div>
                     <div class="cali-kpi-val" style="color:#38BDF8;">{metrics['weekly_skill_min']:.1f} <span style="font-size:0.75rem;color:#8E8E98;">min</span></div>
-                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Hors fatigue mécanique</div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">{LABEL_SKILL_SUB}</div>
                 </div>
             </div>
         """)

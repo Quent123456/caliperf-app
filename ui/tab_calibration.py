@@ -27,6 +27,7 @@ from services.export_service import (
 )
 from ui.calibration_qc import render_qc_save_gate, render_quality_diagnostic_card
 from ui.calibration_tutorial import render_tutorial_button
+from ui.copy_fr import EMPTY_CALIBRATION_DESC, EMPTY_CALIBRATION_TITLE
 from ui.theme import lucide_icon, render_empty_state, render_html
 
 
@@ -170,8 +171,8 @@ def render_tab_calibration() -> None:
 
     if not distinct_figures:
         render_empty_state(
-            title="Aucune figure pour le moment",
-            description="Aucune figure pour le moment. Ajoute ta première figure de référence ci-dessus ou associe ton compte à un coach.",
+            title=EMPTY_CALIBRATION_TITLE,
+            description=EMPTY_CALIBRATION_DESC,
             icon="crosshair",
         )
     else:
