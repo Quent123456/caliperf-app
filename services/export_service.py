@@ -18,7 +18,10 @@ _LOG_EXPORT_COLS = [
     ("exercise", "Exercice"),
     ("exercise_type", "Type"),
     ("reps", "Répétitions"),
-    ("tut_effective_sec", "TUT Effectif (s)"),
+    ("tut_effective_sec", "TUT Brut (s)"),
+    ("retained_tut_sec", "TUT Retenu Charge (s)"),
+    ("skill_volume_sec", "Volume Technique / Équilibre (s)"),
+    ("load_rule_mode", "Mode de Charge"),
     ("added_load_kg", "Lest Additionnel (kg)"),
     ("bodyweight_kg", "PDC (kg)"),
     ("external_load_au", "Charge Externe"),
@@ -31,12 +34,25 @@ _LOG_EXPORT_COLS = [
 
 
 def build_logs_export_dataframe(logs: List[Dict[str, Any]]) -> pd.DataFrame:
-    """Construit un DataFrame propre ordonné avec intitulés français lisibles."""
+    """Construit un DataFrame propre ordonné avec intitulés français lisibles et colonnes de charge enrichies."""
     if not logs:
         return pd.DataFrame(columns=[lbl for _, lbl in _LOG_EXPORT_COLS])
+    
+    from core.load_quantification import resolve_exercise_rule
     rows = []
     for log in sorted(logs, key=lambda x: str(x.get("date", "")), reverse=True):
-        rows.append({lbl: log.get(key) for key, lbl in _LOG_EXPORT_COLS})
+        l_copy = dict(log)
+        exo = str(l_copy.get("exercise", ""))
+        raw_tut = float(l_copy.get("tut_effective_sec", 0.0) or 0.0)
+        
+        if "load_rule_mode" not in l_copy or l_copy.get("load_rule_mode") is None:
+            rule = resolve_exercise_rule(exo)
+            mode = str(rule.get("mode", "INCLUDED")).upper()
+            l_copy["load_rule_mode"] = mode
+            l_copy["retained_tut_sec"] = 0.0 if mode == "EXCLUDED" else raw_tut
+            l_copy["skill_volume_sec"] = raw_tut if mode in ("EXCLUDED", "SKILL_SPLIT") else 0.0
+            
+        rows.append({lbl: l_copy.get(key) for key, lbl in _LOG_EXPORT_COLS})
     return pd.DataFrame(rows)
 
 

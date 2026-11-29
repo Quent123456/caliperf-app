@@ -11,10 +11,13 @@ from core.auth import normalize_role
 from core.calibration import export_baselines_json, load_baselines_table
 from core.database import (
     get_training_logs_for_athlete,
+    get_user_load_rules,
     logout_user_from_session,
     purge_demo_athletes_for_coach,
     resolve_database_url,
+    set_load_rule,
 )
+from core.load_quantification import DEFAULT_EXERCISE_LOAD_RULES
 from services.export_service import (
     build_logs_export_dataframe,
     export_dataframe_to_csv_bytes,
@@ -96,6 +99,64 @@ def render_tab_settings() -> None:
             st.toast("Réglages enregistrés.")
             time.sleep(0.25)
             st.rerun()
+
+    # Configuration des règles de charge et TUT par exercice
+    with st.expander("⚙️ Quantification de Charge & TUT par Exercice (Règles Métier)", expanded=False):
+        st.caption("Définissez pour chaque exercice s'il est inclus dans la charge globale, isolé en volume technique (ex: Handstand) ou scindé.")
+        
+        is_coach = normalize_role(curr_u.get("role", "")) == "coach"
+        c_id = int(curr_u["id"]) if is_coach else (curr_u.get("coach_id"))
+        active_prof = st.session_state.get("active_athlete_profile") or curr_u
+        a_id = int(active_prof["id"]) if (is_coach and active_prof.get("id") != curr_u.get("id")) else (int(curr_u["id"]) if not is_coach else None)
+
+        target_lbl = f"pour l'athlète {active_prof.get('full_name', '')}" if (is_coach and a_id) else ("par défaut pour vos élèves" if is_coach else "pour votre profil")
+        st.markdown(f"**Règles appliquées {target_lbl}**")
+
+        current_rules = get_user_load_rules(coach_id=c_id, athlete_id=a_id)
+
+        with st.form("form_load_rules_config"):
+            updated_rules = {}
+            for exo_code, def_rule in DEFAULT_EXERCISE_LOAD_RULES.items():
+                cur_r = current_rules.get(exo_code, def_rule)
+                exo_name = def_rule.get("display_name", exo_code.replace("_", " ").title())
+                
+                col_r1, col_r2 = st.columns([3, 2])
+                with col_r1:
+                    cur_mode = str(cur_r.get("mode", "INCLUDED")).upper()
+                    mode_idx = 0 if cur_mode == "INCLUDED" else (1 if cur_mode == "EXCLUDED" else 2)
+                    new_mode = st.selectbox(
+                        f"{exo_name}",
+                        options=["INCLUDED", "EXCLUDED", "SKILL_SPLIT"],
+                        index=mode_idx,
+                        key=f"sel_rule_mode_{exo_code}",
+                        help="INCLUDED: 100% en charge globale • EXCLUDED: 0% en charge, 100% en volume technique • SKILL_SPLIT: volume technique séparé",
+                    )
+                with col_r2:
+                    cur_thresh = float(cur_r.get("effective_tut_threshold_sec", 1.5))
+                    new_thresh = st.number_input(
+                        "Seuil min (s)",
+                        min_value=0.0,
+                        max_value=10.0,
+                        value=cur_thresh,
+                        step=0.5,
+                        key=f"num_rule_thresh_{exo_code}",
+                    )
+                updated_rules[exo_code] = {"mode": new_mode, "thresh": new_thresh, "cat": def_rule.get("load_category", "strength_isometric")}
+                st.markdown("<hr style='margin:4px 0; border:0; border-top:1px solid rgba(255,255,255,0.05);'>", unsafe_allow_html=True)
+
+            if st.form_submit_button("Sauvegarder les règles de charge", type="primary", use_container_width=True):
+                for e_code, u_vals in updated_rules.items():
+                    set_load_rule(
+                        exercise_code=e_code,
+                        mode=u_vals["mode"],
+                        coach_id=c_id,
+                        athlete_id=a_id,
+                        effective_tut_threshold_sec=u_vals["thresh"],
+                        load_category=u_vals["cat"],
+                    )
+                st.toast("Règles de charge mises à jour.")
+                time.sleep(0.25)
+                st.rerun()
 
     render_html("<hr style='border:0; border-top:1px solid rgba(148,163,184,0.14); margin: 1.05rem 0;'>")
     st.markdown("##### Exports & sauvegardes")

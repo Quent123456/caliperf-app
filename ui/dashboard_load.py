@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from core.auth import normalize_role
-from core.load_quantification import load_quantification_config
+from core.load_quantification import filter_and_quantify_session_logs, load_quantification_config
 from ui.theme import lucide_icon, render_html
 
 
@@ -34,11 +34,12 @@ def _parse_log_date(log: Dict[str, Any]) -> date:
 def compute_longitudinal_metrics(
     logs: List[Dict[str, Any]],
     config: Optional[Dict[str, Any]] = None,
+    user_rules: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Calcule les séries quotidiennes de charge aiguë (7j) et chronique (28j),
     le ratio ACWR standard (moyennes glissantes), la Monotonie/Contrainte de Foster
-    et le Volume Hebdomadaire (7 derniers jours).
+    et le Volume Hebdomadaire (7 derniers jours), avec distinction du volume technique.
     """
     cfg = config or load_quantification_config()
     win_cfg = cfg.get("acwr_windows", cfg.get("ewma", {}))
@@ -48,8 +49,12 @@ def compute_longitudinal_metrics(
     n_chronic = max(n_acute + 1, int(win_cfg.get("chronic_days", 28)))
     chronic_floor = float(win_cfg.get("min_chronic_floor", 1.0))
 
+    # Filtrage et séparation charge mécanique vs volume technique
+    quantified = filter_and_quantify_session_logs(logs, user_rules)
+    filtered_logs = quantified["logs"]
+
     today = datetime.utcnow().date()
-    parsed_dates = [_parse_log_date(l) for l in logs] if logs else []
+    parsed_dates = [_parse_log_date(l) for l in filtered_logs] if filtered_logs else []
     min_date = min(parsed_dates) if parsed_dates else (today - timedelta(days=n_chronic - 1))
     start_date = min(min_date, today - timedelta(days=n_chronic - 1))
     end_date = max([today] + parsed_dates) if parsed_dates else today
@@ -59,16 +64,20 @@ def compute_longitudinal_metrics(
     ext_by_day: Dict[date, float] = {d: 0.0 for d in date_grid}
     srpe_by_day: Dict[date, float] = {d: 0.0 for d in date_grid}
     tut_by_day: Dict[date, float] = {d: 0.0 for d in date_grid}
+    skill_by_day: Dict[date, float] = {d: 0.0 for d in date_grid}
     reps_by_day: Dict[date, int] = {d: 0 for d in date_grid}
 
-    for log, d in zip(logs, parsed_dates):
-        ext_val = float(log.get("external_load_au", 0.0) or 0.0)
+    for log, d in zip(filtered_logs, parsed_dates):
+        ext_val = float(log.get("recalculated_external_load_au", log.get("external_load_au", 0.0)) or 0.0)
         srpe_val = float(log.get("srpe_load", 0.0) or 0.0)
-        tut_val = float(log.get("tut_effective_sec", 0.0) or 0.0)
+        tut_val = float(log.get("retained_tut_sec", log.get("tut_effective_sec", 0.0)) or 0.0)
+        skill_val = float(log.get("skill_volume_sec", 0.0) or 0.0)
         reps_val = int(log.get("reps", 0) or 0)
+
         ext_by_day[d] = ext_by_day.get(d, 0.0) + ext_val
         srpe_by_day[d] = srpe_by_day.get(d, 0.0) + srpe_val
         tut_by_day[d] = tut_by_day.get(d, 0.0) + tut_val
+        skill_by_day[d] = skill_by_day.get(d, 0.0) + skill_val
         reps_by_day[d] = reps_by_day.get(d, 0) + reps_val
 
     acute_series: List[float] = []
@@ -103,6 +112,9 @@ def compute_longitudinal_metrics(
         foster_strain = round(week_sum * foster_monotony, 1)
 
     weekly_tut_sec = round(sum(tut_by_day.get(d, 0.0) for d in last_7_days), 1)
+    weekly_skill_sec = round(sum(skill_by_day.get(d, 0.0) for d in last_7_days), 1)
+    weekly_skill_min = round(weekly_skill_sec / 60.0, 1)
+    total_skill_sec = round(sum(skill_by_day.values()), 1)
     weekly_reps = int(sum(reps_by_day.get(d, 0) for d in last_7_days))
     weekly_srpe = round(sum(srpe_by_day.get(d, 0.0) for d in last_7_days), 1)
 
@@ -147,12 +159,16 @@ def compute_longitudinal_metrics(
         "acwr_color": acwr_color,
         "weekly_load_au": round(week_sum, 1),
         "weekly_tut_sec": weekly_tut_sec,
+        "weekly_skill_sec": weekly_skill_sec,
+        "weekly_skill_min": weekly_skill_min,
+        "total_skill_sec": total_skill_sec,
         "weekly_reps": weekly_reps,
         "weekly_srpe": weekly_srpe,
         "foster_monotony": foster_monotony,
         "foster_strain": foster_strain,
         "zones_cfg": zones_cfg,
         "daily_df": daily_df,
+        "enriched_logs": filtered_logs,
     }
 
 
@@ -163,7 +179,17 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
     courbes nettes 2px #FF5500 / #8E8E98, police JetBrains Mono).
     """
     cfg = load_quantification_config()
-    metrics = compute_longitudinal_metrics(logs, config=cfg)
+    viewer_u = st.session_state.get("current_user") or athlete_user
+    c_id = viewer_u.get("coach_id") or (viewer_u.get("id") if normalize_role(viewer_u.get("role", "")) == "coach" else None)
+    a_id = athlete_user.get("id")
+    
+    try:
+        from core.database import get_user_load_rules
+        user_rules = get_user_load_rules(coach_id=c_id, athlete_id=a_id)
+    except Exception:
+        user_rules = None
+
+    metrics = compute_longitudinal_metrics(logs, config=cfg, user_rules=user_rules)
 
     viewer_u = st.session_state.get("current_user") or athlete_user
     is_coach_view = normalize_role(viewer_u.get("role", "athlete")) == "coach"
@@ -199,11 +225,16 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
                     <div class="cali-kpi-lbl">Monotonie / Contrainte</div>
                     <div class="cali-kpi-val" style="font-size:1.15rem;color:#F4F4F6;">{metrics['foster_monotony']:.2f} <span style="font-size:0.78rem;color:#8E8E98;">| {metrics['foster_strain']:.0f}</span></div>
                 </div>
+                <div class="cali-kpi-tile">
+                    <div class="cali-kpi-lbl">Volume Technique (7j)</div>
+                    <div class="cali-kpi-val" style="color:#38BDF8;">{metrics['weekly_skill_min']:.1f} <span style="font-size:0.75rem;color:#8E8E98;">min</span></div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Équilibre isolé (0 ACWR)</div>
+                </div>
             </div>
         """)
     else:
         render_html(f"""
-            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:1rem;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:1rem;">
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">Charge récente (7j)</div>
                     <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
@@ -212,6 +243,11 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
                     <div class="cali-kpi-lbl">Ratio de charge</div>
                     <div class="cali-kpi-val" style="color:{metrics['acwr_color']};">{metrics['acwr']:.2f}</div>
                     <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Zone optimale : 0.8 – 1.3</div>
+                </div>
+                <div class="cali-kpi-tile">
+                    <div class="cali-kpi-lbl">Volume Équilibre (7j)</div>
+                    <div class="cali-kpi-val" style="color:#38BDF8;">{metrics['weekly_skill_min']:.1f} <span style="font-size:0.75rem;color:#8E8E98;">min</span></div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">Hors fatigue mécanique</div>
                 </div>
             </div>
         """)
@@ -360,10 +396,14 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
             <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#F4F4F6;margin-bottom:8px;">
                 {ico_cal} Volume Hebdomadaire (7 derniers jours)
             </div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;text-align:center;">
                 <div style="background:#0E0E10;border:1px solid #2A2A32;border-radius:4px;padding:8px 4px;">
                     <div style="font-size:0.64rem;color:#8E8E98;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">{tut_lbl}</div>
                     <div class="cali-tabular" style="font-size:1.12rem;font-weight:700;color:#FF5500;font-family:'JetBrains Mono',monospace;">{metrics['weekly_tut_sec']:.1f}s</div>
+                </div>
+                <div style="background:#0E0E10;border:1px solid #2A2A32;border-radius:4px;padding:8px 4px;">
+                    <div style="font-size:0.64rem;color:#8E8E98;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">Volume Technique</div>
+                    <div class="cali-tabular" style="font-size:1.12rem;font-weight:700;color:#38BDF8;font-family:'JetBrains Mono',monospace;">{metrics['weekly_skill_sec']:.1f}s</div>
                 </div>
                 <div style="background:#0E0E10;border:1px solid #2A2A32;border-radius:4px;padding:8px 4px;">
                     <div style="font-size:0.64rem;color:#8E8E98;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">Répétitions</div>
@@ -373,6 +413,10 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
                     <div style="font-size:0.64rem;color:#8E8E98;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">{srpe_lbl}</div>
                     <div class="cali-tabular" style="font-size:1.12rem;font-weight:700;color:#F4F4F6;font-family:'JetBrains Mono',monospace;">{metrics['weekly_srpe']:.0f}</div>
                 </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:0.68rem;color:#8E8E98;margin-top:8px;">
+                <span class="badge-cyan" style="font-size:0.62rem;padding:2px 6px;">TUT Effectif</span>
+                <span>Figures de force incluses à 100% • Équilibre (Handstand) comptabilisé à part en volume technique.</span>
             </div>
         </div>
     """)

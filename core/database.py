@@ -135,6 +135,26 @@ class TrainingLog(Base):
     created_at = Column(DateTime, nullable=False, default=_utcnow)
 
 
+class LoadInclusionRule(Base):
+    __tablename__ = "load_inclusion_rules"
+    __table_args__ = (
+        UniqueConstraint("coach_id", "athlete_id", "exercise_code", name="uq_load_rule_target"),
+        Index("ix_load_rules_coach", "coach_id"),
+        Index("ix_load_rules_athlete", "athlete_id"),
+        Index("ix_load_rules_exo", "exercise_code"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    coach_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    athlete_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    exercise_code = Column(String(80), nullable=False, index=True)
+    mode = Column(String(20), nullable=False, default="INCLUDED")  # "INCLUDED" | "EXCLUDED" | "SKILL_SPLIT"
+    include_in_external_load = Column(Boolean, nullable=False, default=True)
+    effective_tut_threshold_sec = Column(Float, nullable=False, default=1.5)
+    load_category = Column(String(32), nullable=False, default="strength_isometric")  # "skill_balance" | "strength_isometric" | "dynamic_rep"
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+
+
 # ==============================================================================
 # CONNEXION HYBRIDE POSTGRESQL / SQLITE & INITIALISATION
 # ==============================================================================
@@ -1086,6 +1106,117 @@ def logout_user_from_session(stay_on_auth_portal: bool = True) -> None:
         st.query_params.pop("session", None)
     except Exception:
         pass
+
+
+# ==============================================================================
+# RÈGLES DE CHARGE ET TUT EFFECTIF PAR UTILISATEUR (CHANTIER 01)
+# ==============================================================================
+
+def _rule_to_dict(r: LoadInclusionRule) -> Dict[str, Any]:
+    return {
+        "id": int(r.id),
+        "coach_id": int(r.coach_id) if r.coach_id is not None else None,
+        "athlete_id": int(r.athlete_id) if r.athlete_id is not None else None,
+        "exercise_code": str(r.exercise_code),
+        "mode": str(r.mode).upper(),
+        "include_in_external_load": bool(r.include_in_external_load),
+        "effective_tut_threshold_sec": float(r.effective_tut_threshold_sec or 1.5),
+        "load_category": str(r.load_category or "strength_isometric"),
+    }
+
+
+def get_user_load_rules(
+    coach_id: Optional[int] = None,
+    athlete_id: Optional[int] = None,
+    db_url: Optional[str] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Récupère les règles d'inclusion de charge avec héritage en cascade :
+    Défauts système -> Règles personnalisées Coach -> Surcharges individuelles Athlète.
+    """
+    from core.load_quantification import DEFAULT_EXERCISE_LOAD_RULES
+
+    resolved_rules: Dict[str, Dict[str, Any]] = {
+        code: dict(vals) for code, vals in DEFAULT_EXERCISE_LOAD_RULES.items()
+    }
+
+    with get_db_session(db_url) as session:
+        if coach_id is not None:
+            c_rules = (
+                session.query(LoadInclusionRule)
+                .filter(
+                    LoadInclusionRule.coach_id == int(coach_id),
+                    LoadInclusionRule.athlete_id.is_(None),
+                )
+                .all()
+            )
+            for r in c_rules:
+                resolved_rules[r.exercise_code] = _rule_to_dict(r)
+
+        if athlete_id is not None:
+            a_rules = (
+                session.query(LoadInclusionRule)
+                .filter(LoadInclusionRule.athlete_id == int(athlete_id))
+                .all()
+            )
+            for r in a_rules:
+                resolved_rules[r.exercise_code] = _rule_to_dict(r)
+
+    return resolved_rules
+
+
+def set_load_rule(
+    exercise_code: str,
+    mode: str,
+    coach_id: Optional[int] = None,
+    athlete_id: Optional[int] = None,
+    effective_tut_threshold_sec: float = 1.5,
+    load_category: str = "strength_isometric",
+    db_url: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Crée ou met à jour une règle de calcul TUT / inclusion de charge pour un coach ou un athlète."""
+    clean_code = str(exercise_code or "").strip().lower()
+    clean_mode = str(mode or "INCLUDED").strip().upper()
+    if clean_mode not in ("INCLUDED", "EXCLUDED", "SKILL_SPLIT"):
+        clean_mode = "INCLUDED"
+
+    inc_load = (clean_mode == "INCLUDED")
+    c_id = int(coach_id) if coach_id is not None else None
+    a_id = int(athlete_id) if athlete_id is not None else None
+    thresh = max(0.0, float(effective_tut_threshold_sec or 0.0))
+
+    with get_db_session(db_url) as session:
+        query = session.query(LoadInclusionRule).filter(
+            LoadInclusionRule.exercise_code == clean_code
+        )
+        if a_id is not None:
+            query = query.filter(LoadInclusionRule.athlete_id == a_id)
+        else:
+            query = query.filter(
+                LoadInclusionRule.coach_id == c_id,
+                LoadInclusionRule.athlete_id.is_(None),
+            )
+
+        rule = query.first()
+        if not rule:
+            rule = LoadInclusionRule(
+                coach_id=c_id,
+                athlete_id=a_id,
+                exercise_code=clean_code,
+                mode=clean_mode,
+                include_in_external_load=inc_load,
+                effective_tut_threshold_sec=thresh,
+                load_category=load_category,
+            )
+            session.add(rule)
+        else:
+            rule.mode = clean_mode
+            rule.include_in_external_load = inc_load
+            rule.effective_tut_threshold_sec = thresh
+            rule.load_category = load_category
+
+        session.flush()
+        return _rule_to_dict(rule)
 
 
 # ==============================================================================
