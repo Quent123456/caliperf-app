@@ -153,7 +153,11 @@ THEME_CSS = """
     --cali-surface-elevated: #1D1D22;
     --cali-border: #2A2A32;
     --cali-border-strong: #3A3A44;
+    --cali-border-card: #2A343D;
     --cali-accent: #FF5500;
+    --cali-tech-amber: #EAB308;
+    --cali-tech-blue: #38BDF8;
+    --cali-grid: #263038;
     --cali-cyan: #FF5500;
     --cali-sky: #8E8E98;
     --cali-emerald: #4ADE80;
@@ -552,7 +556,7 @@ video {
 
 .stTabs [data-baseweb="tab"] {
     flex: 1 0 auto !important;
-    min-height: 40px !important;
+    min-height: 44px !important;
     padding: 0 14px !important;
     border-radius: 4px !important;
     font-weight: 600 !important;
@@ -968,6 +972,32 @@ table, .js-plotly-plot, .no-swipe {
     margin: 0.65rem 0 1rem 0;
     box-shadow: none;
 }
+/* Alignement mobile & Squelettes de chargement */
+.cali-chart-skeleton {
+    background: #16161A;
+    border: 1px solid #2A343D;
+    border-radius: 6px;
+    min-height: 235px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #8E8E98;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+}
+
+@media (max-width: 768px) {
+    .stButton > button {
+        min-height: 44px !important;
+    }
+    [data-testid="stSelectbox"] > div {
+        min-height: 44px !important;
+    }
+    [data-testid="stNumberInput"] input {
+        min-height: 44px !important;
+    }
+}
+
 .cali-athlete-pill-wrap {
     display: flex;
     align-items: center;
@@ -2039,3 +2069,43 @@ def inject_swipe_engine(stage: str = "app", redirect_tab_idx: int = None) -> Non
             f'}})();</script>'
         )
         components.html(redir_html, height=0)
+
+
+def get_plotly_matte_template() -> dict:
+    """
+    Template Plotly unifié Télémétrie Sportive Mate :
+    fond transparent, grille discrète #263038, bordures #2A343D,
+    typographie monospace JetBrains Mono / Inter, zéro glow artificiel.
+    """
+    return {
+        "layout": {
+            "paper_bgcolor": "rgba(0,0,0,0)",
+            "plot_bgcolor": "rgba(0,0,0,0)",
+            "font": {
+                "family": "JetBrains Mono, -apple-system, monospace",
+                "color": "#8E8E98",
+                "size": 11,
+            },
+            "xaxis": {
+                "gridcolor": "#263038",
+                "linecolor": "#2A343D",
+                "zerolinecolor": "#2A343D",
+                "tickfont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
+                "titlefont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
+            },
+            "yaxis": {
+                "gridcolor": "#263038",
+                "linecolor": "#2A343D",
+                "zerolinecolor": "#2A343D",
+                "tickfont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
+                "titlefont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
+            },
+            "legend": {
+                "font": {"family": "Inter, sans-serif", "size": 11, "color": "#F4F4F6"},
+                "bgcolor": "rgba(0,0,0,0)",
+                "bordercolor": "transparent",
+            },
+            "margin": {"l": 20, "r": 14, "t": 36, "b": 28},
+        }
+    }
+

@@ -30,7 +30,7 @@ from core.load_quantification import compute_set_load_bundle
 from core.quality_control import evaluate_calibration_quality
 from core.video_io import temporary_video_file
 from ui.calibration_qc import render_qc_save_gate, render_quality_diagnostic_card
-from ui.theme import lucide_icon, render_html
+from ui.theme import get_plotly_matte_template, lucide_icon, render_html
 
 
 def _find_previous_exercise_log(
@@ -651,9 +651,9 @@ def render_tab_studio() -> None:
                     if "elbow_angle" in filt_features:
                         fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["elbow_angle"], mode="lines", name="Coude (°)", line=dict(color="#FF5500", width=2.0)))
                     if "shoulder_flexion" in filt_features:
-                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["shoulder_flexion"], mode="lines", name="Épaule (°)", line=dict(color="#8E8E98", width=2.0)))
+                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["shoulder_flexion"], mode="lines", name="Épaule (°)", line=dict(color="#38BDF8", width=2.0)))
                     if "trunk_inclination" in filt_features:
-                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["trunk_inclination"], mode="lines", name="Buste (°)", line=dict(color="#F4F4F6", width=1.6, dash="dot")))
+                        fig_3d.add_trace(go.Scatter(x=t_ser, y=filt_features["trunk_inclination"], mode="lines", name="Buste (°)", line=dict(color="#EAB308", width=1.6, dash="dot")))
 
                     if is_iso:
                         for hb in ev.get("hold_blocks", []):
@@ -662,28 +662,11 @@ def render_tab_studio() -> None:
                         for rep in ev.get("reps_details", []):
                             fig_3d.add_vrect(x0=rep["start_time"], x1=rep["end_time"], fillcolor="rgba(142,142,152,0.10)", layer="below", line_width=0)
 
+                    matte_tmpl = get_plotly_matte_template()
                     fig_3d.update_layout(
+                        template=matte_tmpl,
                         title=dict(text="ANGLES ARTICULAIRES (°)", font=dict(family="Inter, sans-serif", size=12, color="#F4F4F6")),
-                        xaxis=dict(
-                            title="Temps (s)",
-                            showgrid=False,
-                            linecolor="#2A2A32",
-                            tickfont=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
-                            title_font=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
-                        ),
-                        yaxis=dict(
-                            title="Degrés (°)",
-                            gridcolor="#222228",
-                            linecolor="#2A2A32",
-                            tickfont=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
-                            title_font=dict(family="JetBrains Mono, monospace", color="#8E8E98", size=10),
-                        ),
-                        paper_bgcolor="rgba(0,0,0,0)",
-                        plot_bgcolor="rgba(0,0,0,0)",
-                        font=dict(family="JetBrains Mono, monospace", color="#8E8E98"),
-                        margin=dict(l=20, r=14, t=36, b=28),
                         height=235,
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(family="Inter, sans-serif", size=11, color="#F4F4F6")),
                     )
                     st.plotly_chart(fig_3d, use_container_width=True)
 
