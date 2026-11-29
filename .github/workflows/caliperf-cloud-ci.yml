@@ -1,0 +1,42 @@
+name: CaliPerf Cloud CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-tests:
+    name: Contrôles Smoke & Non-Régression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Récupération du code source
+        uses: actions/checkout@v4
+
+      - name: Configuration de Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Installation des dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 1. Smoke App (Imports, DB SQLite mémoire, ACWR & Exports)
+        run: python tests/smoke_app.py
+
+      - name: 2. Smoke Biomécanique (1-NN <= 3.5, TUT ciblé, Hystérésis, QC Gate)
+        run: python tests/smoke_biomeca.py
+
+      - name: 3. Smoke UX (Swipe translate3d, Charte sombre, difficulty_coef == 1.0)
+        run: python tests/smoke_ux.py
