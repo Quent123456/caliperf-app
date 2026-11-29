@@ -11,3 +11,6 @@ models/*.task
 *.mp4
 *.mov
 *.avi
+credentials.json
+token.json
+.auth_url.txt
