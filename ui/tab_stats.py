@@ -14,8 +14,10 @@ from core.database import (
     delete_training_log,
     get_coach_athletes,
     get_training_logs_for_athlete,
+    get_user_load_rules,
     set_active_athlete_in_session,
 )
+from core.weekly_summary import generate_weekly_summary, save_weekly_summary_to_obsidian
 from services.export_service import (
     build_logs_export_dataframe,
     export_dataframe_to_csv_bytes,
@@ -24,6 +26,7 @@ from services.export_service import (
 )
 from ui.copy_fr import EMPTY_STATS_ACTION, EMPTY_STATS_DESC, EMPTY_STATS_TITLE
 from ui.dashboard_load import render_longitudinal_dashboard
+from ui.manual_logger import render_field_stopwatch_and_logger
 from ui.theme import lucide_icon, render_empty_state, render_html
 
 
@@ -220,3 +223,34 @@ def render_tab_stats() -> None:
             use_container_width=True,
             key="btn_export_athlete_pdf",
         )
+
+    render_html("<hr style='border:0; border-top:1px solid #2A2A32; margin: 1.05rem 0;'>")
+    with st.expander("📅 Bilan de Semaine Automatisé (Obsidian / Markdown)", expanded=False):
+        c_id = curr_u.get("id") if curr_role == "coach" else active_profile.get("coach_id")
+        rules_ath = get_user_load_rules(coach_id=c_id, athlete_id=target_id)
+        weekly_summary = generate_weekly_summary(active_profile, logs, user_rules=rules_ath)
+
+        st.markdown(f"**Semaine du {weekly_summary['week_start'].strftime('%d/%m')} au {weekly_summary['week_end'].strftime('%d/%m/%Y')}**")
+        st.code(weekly_summary["markdown_content"], language="markdown")
+
+        c_sync1, c_sync2 = st.columns(2)
+        with c_sync1:
+            st.download_button(
+                "Télécharger la note Markdown",
+                data=weekly_summary["markdown_content"],
+                file_name=f"Bilan_{weekly_summary['week_start'].strftime('%Y%m%d')}_{active_profile.get('username', 'athlete')}.md",
+                mime="text/markdown",
+                use_container_width=True,
+                key="btn_download_weekly_md",
+            )
+        with c_sync2:
+            if st.button("Synchroniser avec MonCerveau", key="btn_sync_obsidian_vault", use_container_width=True):
+                saved_path = save_weekly_summary_to_obsidian(weekly_summary)
+                if saved_path:
+                    st.success(f"Note enregistrée dans Obsidian : {saved_path}")
+                else:
+                    st.info("Coffre MonCerveau local non accessible directement, note prête au téléchargement ci-dessus.")
+
+    with st.expander("⏱️ Chronomètre & Saisie Terrain (sans vidéo)", expanded=False):
+        render_field_stopwatch_and_logger(active_profile, curr_u)
+
