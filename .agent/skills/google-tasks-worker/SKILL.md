@@ -38,23 +38,36 @@ python scripts/google_tasks_bridge.py --next
 
 ## 3. Validation Obligatoire (Zéro Erreur Rouge)
 
-Après toute modification de code, exécute impérativement la suite de smoke tests :
+> [!CAUTION]
+> **Blocage strict** : Aucun commit Git et aucun appel `--complete` ne peut être effectué tant que les 3 smoke tests ci-dessous n'ont pas renvoyé un code de sortie **`0`**.
+
+Après toute modification de code, exécute **impérativement les 3 suites de smoke tests dans l'ordre** :
 
 ```bash
 python tests/smoke_app.py && python tests/smoke_biomeca.py && python tests/smoke_ux.py
 ```
 
-Le code de sortie doit être strictement égal à **`0`**. En cas d'erreur, applique la procédure `/fix-rouge` (3 tentatives max avec coupe-circuit).
+Ou via les wrappers équivalents :
+
+```bash
+python scripts/smoke_app.py && python scripts/smoke_biomeca.py && python scripts/smoke_ux.py
+```
+
+Le code de sortie combiné doit être strictement égal à **`0`**. En cas d'erreur :
+1. Lis la traceback exacte et applique le correctif minimal sans toucher aux sanctuaires.
+2. Relance la suite complète des 3 tests.
+3. Maximum 3 tentatives (coupe-circuit `/fix-rouge`). Au-delà, arrête et demande l'arbitrage de l'utilisateur.
 
 ---
 
-## 4. Commit Git & Complétion de la Tâche
+## 4. Commit Git, Push & Complétion de la Tâche
 
 1. **Commit Git** :
    Ajoute les fichiers modifiés et commite avec un message reprenant l'intitulé de la tâche :
    ```bash
    git add <fichiers modifiés>
    git commit -m "feat(tasks): <titre de la tâche sans préfixe>"
+   git push origin main
    ```
 2. **Cocher la tâche dans Google Tasks** :
    Marque la tâche comme terminée via la passerelle :

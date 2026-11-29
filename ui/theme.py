@@ -2091,19 +2091,19 @@ def get_plotly_matte_template() -> dict:
                 "linecolor": "#2A343D",
                 "zerolinecolor": "#2A343D",
                 "tickfont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
-                "titlefont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
+                "title": {"font": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10}},
             },
             "yaxis": {
                 "gridcolor": "#263038",
                 "linecolor": "#2A343D",
                 "zerolinecolor": "#2A343D",
                 "tickfont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
-                "titlefont": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10},
+                "title": {"font": {"family": "JetBrains Mono, monospace", "color": "#8E8E98", "size": 10}},
             },
             "legend": {
                 "font": {"family": "Inter, sans-serif", "size": 11, "color": "#F4F4F6"},
                 "bgcolor": "rgba(0,0,0,0)",
-                "bordercolor": "transparent",
+                "bordercolor": "rgba(0,0,0,0)",
             },
             "margin": {"l": 20, "r": 14, "t": 36, "b": 28},
         }

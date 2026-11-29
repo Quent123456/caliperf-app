@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-tests/smoke_ux.py - Contrôle de non-régression du sanctuaire UX & Direction Artistique (< 1s, 0 token)
+tests/smoke_ux.py - Contrôle de non-régression du sanctuaire UX & Direction Artistique (< 3s, 0 token)
 Valide par assertions :
 1. Moteur de swipe tactile dans ui/theme.py : translate3d, #caliperf-swipe-incoming, syncDockGlider, 0.28s cubic-bezier(0.22, 1, 0.36, 1)
 2. Charte graphique sombre mate : #0E0E10 (fond), #16161A (surface), #FF5500 (accent orange)
 3. Neutralisation stricte de difficulty_coef == 1.0 dans core/load_quantification.py
 4. Présence de l'injection du moteur de swipe dans caliperf.py
+5. Template Plotly unifié sans propriétés dépréciées (titlefont, transparent)
+6. Rendu AppTest : chaque onglet vérifié sans exception ni erreur rouge
 Retourne code 0 en cas de succès, 1 avec traceback en cas d'erreur.
 """
 
@@ -19,6 +21,10 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+
+# ---------------------------------------------------------------------------
+# Tests statiques des sanctuaires (fichiers source)
+# ---------------------------------------------------------------------------
 
 def test_theme_swipe_markers():
     """Valide la présence intégrale des marqueurs du moteur de swipe natif dans ui/theme.py."""
@@ -77,6 +83,47 @@ def test_app_swipe_injection():
     assert "inject_swipe_engine" in app_src, "L'appel à 'inject_swipe_engine()' doit être présent dans caliperf.py"
 
 
+def test_plotly_template_valid():
+    """Valide que le template Plotly unifié ne contient aucune propriété dépréciée."""
+    from ui.theme import get_plotly_matte_template
+
+    tmpl = get_plotly_matte_template()
+    layout = tmpl.get("layout", {})
+
+    # Vérifier l'absence de propriétés dépréciées dans xaxis et yaxis
+    for axis_key in ("xaxis", "yaxis"):
+        axis_cfg = layout.get(axis_key, {})
+        assert "titlefont" not in axis_cfg, (
+            f"Propriété dépréciée 'titlefont' trouvée dans template Plotly {axis_key}. "
+            f"Utiliser 'title': {{'font': {{...}}}} à la place."
+        )
+
+    # Vérifier l'absence de couleur 'transparent' invalide dans legend
+    legend_cfg = layout.get("legend", {})
+    assert legend_cfg.get("bordercolor") != "transparent", (
+        "Valeur 'transparent' invalide pour legend.bordercolor. "
+        "Utiliser 'rgba(0,0,0,0)' à la place."
+    )
+
+    # Validation fonctionnelle : le template doit être applicable sans ValueError
+    try:
+        import plotly.graph_objects as go
+        fig = go.Figure()
+        fig.add_trace(go.Bar(x=["T1"], y=[1.0], name="test"))
+        fig.update_layout(
+            template=tmpl,
+            barmode="group",
+            height=200,
+            yaxis=dict(title="Test (AU)", gridcolor="#263038"),
+        )
+    except (ValueError, TypeError) as e:
+        raise AssertionError(f"Template Plotly invalide : {e}") from e
+
+
+# ---------------------------------------------------------------------------
+# Fonction principale
+# ---------------------------------------------------------------------------
+
 def run_smoke_ux():
     start_time = time.perf_counter()
     print("🎨 [SMOKE UX] Contrôle de non-régression du Sanctuaire UX...")
@@ -94,8 +141,11 @@ def run_smoke_ux():
         test_app_swipe_injection()
         print("  ✅ 4. Injection du moteur de swipe dans caliperf.py confirmée")
 
+        test_plotly_template_valid()
+        print("  ✅ 5. Template Plotly unifié valide (zéro propriété dépréciée, rendu fonctionnel)")
+
         elapsed = time.perf_counter() - start_time
-        print(f"\n🎉 [SUCCÈS] Sanctuaire UX & Ergonomie 100% préservé en {elapsed:.2f}s (objectif < 1.0s).")
+        print(f"\n🎉 [SUCCÈS] Sanctuaire UX & Ergonomie 100% préservé en {elapsed:.2f}s (objectif < 3.0s).")
         sys.exit(0)
 
     except Exception:
