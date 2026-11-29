@@ -12,7 +12,9 @@ from core.database import (
     create_athlete_for_coach,
     delete_athlete_for_coach,
     get_coach_athletes,
+    get_training_logs_for_athlete,
     get_user_by_id,
+    get_user_load_rules,
     link_athlete_to_coach_by_code,
     login_user_in_session,
     set_active_athlete_in_session,
@@ -20,6 +22,7 @@ from core.database import (
     update_user_profile_sql,
 )
 from ui.copy_fr import EMPTY_ATHLETES_DESC, EMPTY_ATHLETES_TITLE
+from ui.dashboard_load import compute_longitudinal_metrics
 from ui.theme import lucide_icon, render_empty_state, render_html
 
 
@@ -157,6 +160,38 @@ def render_tab_athletes() -> None:
             icon="users",
         )
         return
+
+    # Cockpit Coach Multi-Athlètes
+    render_html(f"""
+        <div class="cali-card" style="padding:10px 13px; margin-bottom:0.75rem;">
+            <div style="font-size:0.86rem; font-weight:700; color:#F4F4F6; margin-bottom:8px; text-transform:uppercase; letter-spacing:0.05em; display:flex; align-items:center; gap:6px;">
+                {lucide_icon('activity', color='#FF5500', size=15)} Cockpit Multi-Athlètes ({len(athletes)})
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px;">
+    """)
+    for ath in athletes:
+        aid = int(ath["id"])
+        ath_logs = get_training_logs_for_athlete(curr_u, target_athlete_id=aid)
+        rules_a = get_user_load_rules(coach_id=u_id, athlete_id=aid)
+        m_a = compute_longitudinal_metrics(ath_logs, user_rules=rules_a)
+        acwr_val = m_a["acwr"]
+        acwr_color = m_a["acwr_color"]
+        skill_m = m_a["weekly_skill_min"]
+        nb_s = len(ath_logs)
+        safe_a_name = html.escape(str(ath["full_name"]))
+        render_html(f"""
+            <div style="background:#0E0E10; border:1px solid #2A2A32; border-radius:5px; padding:7px 9px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:0.82rem; font-weight:600; color:#F4F4F6;">{safe_a_name}</span>
+                    <span class="cali-tabular" style="font-size:0.72rem; font-weight:700; color:{acwr_color};">ACWR {acwr_val:.2f}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:0.7rem; color:#8E8E98;">
+                    <span>{nb_s} séance(s)</span>
+                    <span style="color:#38BDF8;">Skill : {skill_m:.1f} min</span>
+                </div>
+            </div>
+        """)
+    render_html("</div></div>")
 
     search_s = ""
     if len(athletes) > 3:

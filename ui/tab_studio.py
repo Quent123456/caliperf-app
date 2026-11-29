@@ -81,6 +81,9 @@ def _save_studio_set_with_feedback(
     rpe: float,
     fatigue_drift_deg: Optional[float] = None,
     velocity_loss_pct: Optional[float] = None,
+    support: str = "sol",
+    joint_feedback: str = "aucun",
+    coach_note: str = "",
     notes: str = "",
 ) -> Dict[str, Any]:
     """Enregistre une série en SQL et prépare la comparaison avec la séance précédente."""
@@ -115,6 +118,9 @@ def _save_studio_set_with_feedback(
         srpe_load=bundle["srpe_load"],
         fatigue_drift_deg=fatigue_drift_deg,
         velocity_loss_pct=velocity_loss_pct,
+        support=support,
+        joint_feedback=joint_feedback,
+        coach_note=coach_note,
         notes=notes,
     )
 
@@ -480,6 +486,21 @@ def render_tab_studio() -> None:
                 with mn2:
                     m_lest = st.number_input("Lest additionnel (kg) :", min_value=0.0, max_value=200.0, value=float(manual_sw.get("added_load_kg", 0.0)), step=1.25)
                 m_rpe = st.slider("RPE (1–10) :", min_value=1.0, max_value=10.0, value=7.5, step=0.5)
+                m_ctx1, m_ctx2 = st.columns(2)
+                with m_ctx1:
+                    m_sup = st.selectbox(
+                        "Support :",
+                        ["sol", "parallettes", "anneaux", "barre"],
+                        format_func=lambda s: {"sol": "Sol", "parallettes": "Parallettes", "anneaux": "Anneaux", "barre": "Barre"}.get(s, s),
+                        key="man_log_support",
+                    )
+                with m_ctx2:
+                    m_jnt = st.selectbox(
+                        "Alerte articulaire :",
+                        ["aucun", "poignet", "épaule", "coude"],
+                        format_func=lambda j: {"aucun": "Aucune gêne", "poignet": "Poignet", "épaule": "Épaule", "coude": "Coude"}.get(j, j),
+                        key="man_log_joint",
+                    )
                 if st.form_submit_button("Enregistrer la séance", type="primary", use_container_width=True):
                     if m_tut <= 0 and m_reps <= 0:
                         st.warning("Indiquez un temps sous tension > 0 s ou au moins 1 répétition.")
@@ -498,6 +519,8 @@ def render_tab_studio() -> None:
                             tut_sec=float(m_tut),
                             added_load_kg=float(m_lest),
                             rpe=float(m_rpe),
+                            support=m_sup,
+                            joint_feedback=m_jnt,
                             notes="Saisie manuelle",
                         )
                         st.toast(f"Séance enregistrée pour {active_profile['full_name']}.")
@@ -860,6 +883,22 @@ def render_tab_studio() -> None:
             </div>
         """)
 
+        col_v_ctx1, col_v_ctx2 = st.columns(2)
+        with col_v_ctx1:
+            v_support = st.selectbox(
+                "Support :",
+                ["sol", "parallettes", "anneaux", "barre"],
+                format_func=lambda s: {"sol": "Sol", "parallettes": "Parallettes", "anneaux": "Anneaux", "barre": "Barre"}.get(s, s),
+                key=f"vid_support_{current_fname}",
+            )
+        with col_v_ctx2:
+            v_joint = st.selectbox(
+                "Alerte articulaire :",
+                ["aucun", "poignet", "épaule", "coude"],
+                format_func=lambda j: {"aucun": "Aucune gêne", "poignet": "Poignet", "épaule": "Épaule", "coude": "Coude"}.get(j, j),
+                key=f"vid_joint_{current_fname}",
+            )
+
         coach_notes = st.text_input("Notes / Consignes :", placeholder="Ex: Verrouillage strict, bon tempo")
         if st.form_submit_button("Enregistrer la séance", type="primary", use_container_width=True):
             if not val_exo or val_exo == "À sélectionner":
@@ -887,6 +926,8 @@ def render_tab_studio() -> None:
                     rpe=float(rpe_score),
                     fatigue_drift_deg=fat_cur.get("fatigue_drift_deg"),
                     velocity_loss_pct=fat_cur.get("velocity_loss_pct"),
+                    support=v_support,
+                    joint_feedback=v_joint,
                     notes=coach_notes or f"Vidéo: {current_fname}",
                 )
                 st.session_state.processed_videos.add(current_fname)

@@ -116,6 +116,11 @@ def compute_longitudinal_metrics(
     week_mean = float(np.mean(week_loads))
     week_std = float(np.std(week_loads, ddof=0))
 
+    prev_7_days = [end_date - timedelta(days=k) for k in range(13, 6, -1)]
+    prev_week_loads = np.array([ext_by_day.get(d, 0.0) for d in prev_7_days], dtype=np.float64)
+    prev_week_sum = float(np.sum(prev_week_loads))
+    delta_week_load = round(week_sum - prev_week_sum, 1)
+
     if week_sum <= 0.0:
         foster_monotony = 0.0
         foster_strain = 0.0
@@ -170,6 +175,8 @@ def compute_longitudinal_metrics(
         "acwr_label": acwr_zone_lbl,
         "acwr_color": acwr_color,
         "weekly_load_au": round(week_sum, 1),
+        "delta_week_load": delta_week_load,
+        "prev_weekly_load_au": round(prev_week_sum, 1),
         "weekly_tut_sec": weekly_tut_sec,
         "weekly_skill_sec": weekly_skill_sec,
         "weekly_skill_min": weekly_skill_min,
@@ -182,6 +189,163 @@ def compute_longitudinal_metrics(
         "daily_df": daily_df,
         "enriched_logs": filtered_logs,
     }
+
+
+def _get_movement_family(exercise_name: str, exo_type: str = "isometric") -> str:
+    name_clean = str(exercise_name or "").lower().replace("-", " ").replace("_", " ")
+    if "handstand" in name_clean or "equilibre" in name_clean or "équilibre" in name_clean:
+        return "Handstand / Équilibre"
+    if any(p in name_clean for p in ["planche", "maltese", "pouss", "dip", "pompe", "push"]):
+        return "Planche / Poussée"
+    if any(p in name_clean for p in ["lever", "traction", "pull", "tirag", "hefesto"]):
+        return "Front Lever / Tirage"
+    if "dyn" in str(exo_type).lower():
+        return "Dynamique"
+    return "Autre"
+
+
+def _render_family_breakdown_section(logs: List[Dict[str, Any]], user_rules: Optional[Dict[str, Any]] = None) -> None:
+    """Affiche le graphique Plotly de décomposition de charge par famille sur 4 semaines."""
+    if not logs:
+        return
+
+    st.markdown("##### Répartition par famille de mouvements (4 semaines)")
+    mode = st.radio(
+        "Mode d'affichage :",
+        ["Charge retenue uniquement", "Volume total incluant figures exclues"],
+        horizontal=True,
+        key="family_chart_mode_radio",
+        label_visibility="collapsed",
+    )
+    is_retained_only = (mode == "Charge retenue uniquement")
+
+    today = datetime.utcnow().date()
+    weeks = [
+        ("S-3", today - timedelta(days=27), today - timedelta(days=21)),
+        ("S-2", today - timedelta(days=20), today - timedelta(days=14)),
+        ("S-1", today - timedelta(days=13), today - timedelta(days=7)),
+        ("En cours (7j)", today - timedelta(days=6), today),
+    ]
+    fam_labels = ["Planche / Poussée", "Front Lever / Tirage", "Handstand / Équilibre", "Dynamique"]
+    fam_colors = {
+        "Planche / Poussée": "#FF5500",
+        "Front Lever / Tirage": "#38BDF8",
+        "Handstand / Équilibre": "#EAB308",
+        "Dynamique": "#4ADE80",
+    }
+    data_by_fam = {f: [0.0, 0.0, 0.0, 0.0] for f in fam_labels}
+
+    from core.load_quantification import resolve_exercise_rule
+
+    for log in logs:
+        d = _parse_log_date(log)
+        exo = str(log.get("exercise", ""))
+        exo_type = str(log.get("exercise_type", "isometric"))
+        fam = _get_movement_family(exo, exo_type)
+        if fam not in data_by_fam:
+            fam = "Planche / Poussée"
+
+        rule = resolve_exercise_rule(exo, user_rules)
+        rule_mode = str(rule.get("mode", "INCLUDED")).upper()
+
+        tut_raw = float(log.get("tut_effective_sec", 0.0) or 0.0)
+        reps = int(log.get("reps", 0) or 0)
+        if is_retained_only:
+            val = 0.0 if rule_mode == "EXCLUDED" else float(log.get("external_load_au", tut_raw) or tut_raw)
+        else:
+            val = float(tut_raw if tut_raw > 0 else (reps * 3.0))
+
+        for idx, (_, w_start, w_end) in enumerate(weeks):
+            if w_start <= d <= w_end:
+                data_by_fam[fam][idx] += val
+
+    try:
+        import plotly.graph_objects as go
+        from ui.theme import get_plotly_matte_template
+        has_plotly = True
+    except ImportError:
+        has_plotly = False
+
+    if has_plotly:
+        fig = go.Figure()
+        week_names = [w[0] for w in weeks]
+        for fam in fam_labels:
+            fig.add_trace(go.Bar(
+                x=week_names,
+                y=[round(v, 1) for v in data_by_fam[fam]],
+                name=fam,
+                marker_color=fam_colors[fam],
+            ))
+        matte_tmpl = get_plotly_matte_template()
+        y_title = "Charge (AU)" if is_retained_only else "Volume total (s)"
+        fig.update_layout(
+            template=matte_tmpl,
+            barmode="group",
+            height=240,
+            yaxis=dict(title=y_title, gridcolor="#263038", linecolor="#2A343D"),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        )
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.caption("Plotly indisponible pour le graphique par famille.")
+
+
+def _render_personal_records_table(logs: List[Dict[str, Any]]) -> None:
+    """Affiche le récapitulatif compact des records personnels (PRs) par figure."""
+    if not logs:
+        return
+    st.markdown("##### Records Personnels (PRs)")
+    exos: Dict[str, Dict[str, Any]] = {}
+    for log in sorted(logs, key=lambda x: str(x.get("date", ""))):
+        exo = str(log.get("exercise", "")).strip()
+        if not exo:
+            continue
+        tut = float(log.get("tut_effective_sec", 0.0) or 0.0)
+        reps = int(log.get("reps", 0) or 0)
+        dt = str(log.get("date", ""))[:10]
+        is_dyn = "dyn" in str(log.get("exercise_type", "")).lower()
+
+        if exo not in exos:
+            exos[exo] = {
+                "exercise": exo,
+                "is_dyn": is_dyn,
+                "best_tut": tut,
+                "best_reps": reps,
+                "date": dt,
+                "prev_tut": 0.0,
+                "prev_reps": 0,
+            }
+        else:
+            rec = exos[exo]
+            if is_dyn and reps > rec["best_reps"]:
+                rec["prev_reps"] = rec["best_reps"]
+                rec["best_reps"] = reps
+                rec["date"] = dt
+            elif not is_dyn and tut > rec["best_tut"]:
+                rec["prev_tut"] = rec["best_tut"]
+                rec["best_tut"] = tut
+                rec["date"] = dt
+
+    rows = []
+    for exo, data in sorted(exos.items()):
+        if data["is_dyn"]:
+            delta = f"+{data['best_reps'] - data['prev_reps']} reps" if data["prev_reps"] > 0 else "1er PR"
+            perf = f"{data['best_reps']} reps"
+        else:
+            d_s = data["best_tut"] - data["prev_tut"]
+            delta = f"+{d_s:.1f}s" if data["prev_tut"] > 0 else "1er PR"
+            perf = f"{data['best_tut']:.1f}s"
+
+        rows.append({
+            "Figure": exo,
+            "Meilleure Performance": perf,
+            "Date": data["date"],
+            "Progression": delta,
+        })
+
+    if rows:
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
 
 
 def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -217,12 +381,16 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
         </div>
     """)
 
+    d_sign = f"{metrics.get('delta_week_load', 0.0):+.1f}"
+    delta_s1_txt = f"{d_sign} vs S-1" if metrics.get('delta_week_load', 0.0) != 0.0 else "= vs S-1"
+
     if is_coach_view:
         render_html(f"""
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:1rem;">
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">{LABEL_ACUTE_LOAD_COACH}</div>
                     <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">{delta_s1_txt}</div>
                 </div>
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">{LABEL_CHRONIC_LOAD_COACH}</div>
@@ -250,6 +418,7 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">{LABEL_ACUTE_LOAD_ATHLETE}</div>
                     <div class="cali-kpi-val" style="color:#FF5500;">{metrics['acute_load']:.1f}</div>
+                    <div class="cali-tabular" style="font-size:0.66rem;color:#8E8E98;margin-top:3px;">{delta_s1_txt}</div>
                 </div>
                 <div class="cali-kpi-tile">
                     <div class="cali-kpi-lbl">{LABEL_ACWR_TITLE}</div>
@@ -432,5 +601,8 @@ def render_longitudinal_dashboard(athlete_user: Dict[str, Any], logs: List[Dict[
             </div>
         </div>
     """)
+
+    _render_family_breakdown_section(logs, user_rules=user_rules)
+    _render_personal_records_table(logs)
 
     return metrics

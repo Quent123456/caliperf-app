@@ -131,6 +131,9 @@ class TrainingLog(Base):
     srpe_load = Column(Float, nullable=False, default=0.0)
     fatigue_drift_deg = Column(Float, nullable=True)
     velocity_loss_pct = Column(Float, nullable=True)
+    support = Column(String(32), nullable=True, default="sol")
+    joint_feedback = Column(String(32), nullable=True, default="aucun")
+    coach_note = Column(Text, nullable=True, default="")
     notes = Column(Text, nullable=True, default="")
     created_at = Column(DateTime, nullable=False, default=_utcnow)
 
@@ -297,6 +300,9 @@ def _log_to_dict(log: TrainingLog) -> Dict[str, Any]:
         "srpe_load": float(log.srpe_load or 0.0),
         "fatigue_drift_deg": float(log.fatigue_drift_deg) if log.fatigue_drift_deg is not None else None,
         "velocity_loss_pct": float(log.velocity_loss_pct) if log.velocity_loss_pct is not None else None,
+        "support": str(getattr(log, "support", "sol") or "sol"),
+        "joint_feedback": str(getattr(log, "joint_feedback", "aucun") or "aucun"),
+        "coach_note": str(getattr(log, "coach_note", "") or ""),
         "notes": str(log.notes or ""),
         "created_at": log.created_at.strftime("%Y-%m-%d %H:%M") if log.created_at else "",
     }
@@ -353,6 +359,16 @@ def ensure_database_initialized(db_url: Optional[str] = None) -> None:
                 default_val = "FALSE" if not resolved.startswith("sqlite:") else "0"
                 conn.execute(sa_text(f"ALTER TABLE users ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT {default_val}"))
             is_demo_migrated = True
+
+        # Migration douce : support, joint_feedback, coach_note sur training_logs
+        tlog_cols = {c["name"] for c in insp.get_columns("training_logs")}
+        with engine.begin() as conn:
+            if "support" not in tlog_cols:
+                conn.execute(sa_text("ALTER TABLE training_logs ADD COLUMN support VARCHAR(32) DEFAULT 'sol'"))
+            if "joint_feedback" not in tlog_cols:
+                conn.execute(sa_text("ALTER TABLE training_logs ADD COLUMN joint_feedback VARCHAR(32) DEFAULT 'aucun'"))
+            if "coach_note" not in tlog_cols:
+                conn.execute(sa_text("ALTER TABLE training_logs ADD COLUMN coach_note TEXT DEFAULT ''"))
     except Exception:
         pass
 
@@ -868,6 +884,9 @@ def create_training_log(
     srpe_load: float,
     fatigue_drift_deg: Optional[float] = None,
     velocity_loss_pct: Optional[float] = None,
+    support: str = "sol",
+    joint_feedback: str = "aucun",
+    coach_note: str = "",
     notes: str = "",
     date_dt: Optional[datetime] = None,
     db_url: Optional[str] = None,
@@ -890,6 +909,9 @@ def create_training_log(
             srpe_load=round(float(srpe_load or 0.0), 2),
             fatigue_drift_deg=round(float(fatigue_drift_deg), 2) if fatigue_drift_deg is not None else None,
             velocity_loss_pct=round(float(velocity_loss_pct), 2) if velocity_loss_pct is not None else None,
+            support=str(support or "sol"),
+            joint_feedback=str(joint_feedback or "aucun"),
+            coach_note=str(coach_note or "").strip(),
             notes=(notes or "").strip(),
         )
         s.add(log)
