@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0E0E10;
+    --surface: #16161A;
+    --elevated: #1D1D22;
+    --border: #2A2A32;
+    --border-strong: #3A3A44;
+    --accent: #FF5500;
+    --accent-hover: #E04B00;
+    --text: #F4F4F6;
+    --muted: #8E8E98;
+    --emerald: #4ADE80;
+    --amber: #F59E0B;
+    --crimson: #EF4444;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+  }
+
+  .recorder-shell {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .recorder-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    background: var(--elevated);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .proto-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: #0E0E10;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 8px;
+  }
+
+  .proto-target {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .viewport-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 240px;
+    max-height: 410px;
+    background: #09090B;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (max-width: 560px) {
+    .viewport-wrap {
+      aspect-ratio: 4 / 3;
+      min-height: 250px;
+      max-height: 360px;
+    }
+  }
+
+  video.live-feed,
+  video.review-feed {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #09090B;
+    display: none;
+  }
+
+  video.live-feed.active,
+  video.review-feed.active {
+    display: block;
+  }
+
+  video.live-feed.mirrored {
+    transform: scaleX(-1);
+  }
+
+  .idle-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px 16px;
+    gap: 8px;
+    max-width: 420px;
+  }
+
+  .idle-placeholder.hidden {
+    display: none;
+  }
+
+  .idle-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+  }
+
+  .idle-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+
+  .idle-sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  /* Reticle Overlay (60-80% framing box + HUD) */
+  .reticle-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: none;
+  }
+
+  .reticle-overlay.visible {
+    display: block;
+  }
+
+  .frame-guide {
+    position: absolute;
+    top: 10%;
+    bottom: 10%;
+    left: 14%;
+    right: 14%;
+    border: 1.5px dashed rgba(255, 85, 0, 0.72);
+    border-radius: 6px;
+  }
+
+  .frame-guide-label {
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(14, 14, 16, 0.88);
+    border: 1px solid rgba(255, 85, 0, 0.55);
+    color: #FF5500;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 1px 7px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .frame-horizon {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: 50%;
+    height: 1px;
+    background: rgba(244, 244, 246, 0.16);
+  }
+
+  .hud-top-right {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(14, 14, 16, 0.86);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .rec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+
+  .rec-dot.recording {
+    background: var(--crimson);
+    animation: recBlink 0.9s infinite;
+  }
+
+  @keyframes recBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+
+  .hud-bottom-strip {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    background: rgba(14, 14, 16, 0.82);
+    border: 1px solid rgba(42, 42, 50, 0.9);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    color: #D4D4DC;
+    flex-wrap: wrap;
+  }
+
+  .countdown-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(14, 14, 16, 0.62);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    z-index: 10;
+  }
+
+  .countdown-overlay.visible {
+    display: flex;
+  }
+
+  .countdown-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 68px;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .countdown-sub {
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text);
+  }
+
+  .controls-bar {
+    padding: 10px 11px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .controls-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--elevated);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    white-space: nowrap;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: #25252C;
+    border-color: #4A4A56;
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0E0E10;
+    font-weight: 700;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .btn-danger {
+    background: var(--crimson);
+    border-color: var(--crimson);
+    color: #FFFFFF;
+    font-weight: 700;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: #DC2626;
+    border-color: #DC2626;
+  }
+
+  .btn-compact {
+    flex: 0 0 auto;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .select-pill {
+    background: #0E0E10;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    min-height: 40px;
+    padding: 0 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .status-line {
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-height: 18px;
+  }
+
+  .status-line.error {
+    color: #FCA5A5;
+  }
+
+  .status-line.ok {
+    color: var(--emerald);
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  input[type="file"].native-input {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="recorder-shell" id="recorder-root">
+  <div class="recorder-topbar">
+    <span class="proto-badge" id="proto-badge">CAPTURE DIRECTE</span>
+    <span class="proto-target" id="proto-target">Zoom 1.0x • Corps entier</span>
+  </div>
+
+  <div class="viewport-wrap">
+    <div class="idle-placeholder" id="idle-view">
+      <div class="idle-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+          <circle cx="12" cy="13" r="3"/>
+        </svg>
+      </div>
+      <div class="idle-title">Caméra intégrée CaliPerf</div>
+      <div class="idle-sub" id="idle-sub">
+        Activez la caméra pour filmer directement avec le guide de cadrage 60–80%, ou ouvrez la caméra native du smartphone.
+      </div>
+    </div>
+
+    <video id="live-video" class="live-feed" autoplay muted playsinline></video>
+    <video id="review-video" class="review-feed" controls playsinline></video>
+
+    <div class="reticle-overlay" id="reticle-overlay">
+      <div class="frame-guide">
+        <span class="frame-guide-label" id="reticle-label">ZONE CORPS 60–80%</span>
+        <div class="frame-horizon"></div>
+      </div>
+      <div class="hud-top-right">
+        <span class="rec-dot" id="rec-dot"></span>
+        <span id="timer-display">00:00.0</span>
+      </div>
+      <div class="hud-bottom-strip">
+        <span id="hud-left">Zoom 1.0x • 2,5–4 m</span>
+        <span id="hud-right">30/60 FPS • Caméra fixe</span>
+      </div>
+    </div>
+
+    <div class="countdown-overlay" id="countdown-overlay">
+      <div class="countdown-num" id="countdown-num">3</div>
+      <div class="countdown-sub">Mettez-vous en place</div>
+    </div>
+  </div>
+
+  <div class="controls-bar">
+    <!-- Ligne 1 : Contrôles live -->
+    <div class="controls-row" id="live-controls">
+      <button type="button" class="btn btn-primary" id="btn-start-cam">Activer la caméra</button>
+      <button type="button" class="btn btn-primary hidden" id="btn-record">Filmer</button>
+      <button type="button" class="btn btn-danger hidden" id="btn-stop">Arrêter</button>
+
+      <select id="sel-delay" class="select-pill hidden" title="Retardateur avant enregistrement">
+        <option value="0">0s</option>
+        <option value="3" selected>3s</option>
+        <option value="5">5s</option>
+        <option value="10">10s</option>
+      </select>
+
+      <button type="button" class="btn btn-compact hidden" id="btn-flip" title="Changer de caméra">Caméra</button>
+      <button type="button" class="btn btn-compact hidden" id="btn-grid" title="Afficher/masquer le guide">Guide ON</button>
+      <button type="button" class="btn btn-compact" id="btn-native" title="Filmer avec la caméra native du smartphone">Caméra mobile</button>
+      <input type="file" accept="video/*" capture="environment" id="native-video-input" class="native-input" />
+    </div>
+
+    <!-- Ligne 2 : Contrôles post-enregistrement -->
+    <div class="controls-row hidden" id="review-controls">
+      <button type="button" class="btn btn-primary" id="btn-use-clip">Utiliser ce plan</button>
+      <button type="button" class="btn btn-compact" id="btn-retake">Refilmer</button>
+      <button type="button" class="btn btn-compact" id="btn-download">Télécharger</button>
+    </div>
+
+    <div class="status-line" id="status-line">
+      <span id="status-text">Prêt à filmer directement dans CaliPerf.</span>
+      <span id="meta-text" style="font-family:'JetBrains Mono',monospace;"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var MAX_B64_BYTES = 38 * 1024 * 1024;
+  var state = {
+    args: {
+      mode: "auto_load",
+      protocol_badge: "CAPTURE DIRECTE",
+      target_hint: "Zoom 1.0x • Corps entier",
+      reticle_label: "ZONE CORPS 60–80%",
+      hud_left: "Zoom 1.0x • 2,5–4 m",
+      hud_right: "30/60 FPS • Caméra fixe",
+      filename_prefix: "caliperf_clip",
+      auto_send: false
+    },
+    stream: null,
+    recorder: null,
+    chunks: [],
+    facingMode: "environment",
+    showGrid: true,
+    isRecording: false,
+    countdownTimer: null,
+    timerInterval: null,
+    recordStartMs: 0,
+    recordedDurationSec: 0,
+    recordedBlob: null,
+    recordedUrl: null,
+    recordedMime: "video/webm",
+    recordedSource: "webcam",
+    sending: false
+  };
+
+  var elRoot = document.getElementById("recorder-root");
+  var elProtoBadge = document.getElementById("proto-badge");
+  var elProtoTarget = document.getElementById("proto-target");
+  var elIdleView = document.getElementById("idle-view");
+  var elLiveVideo = document.getElementById("live-video");
+  var elReviewVideo = document.getElementById("review-video");
+  var elReticle = document.getElementById("reticle-overlay");
+  var elReticleLabel = document.getElementById("reticle-label");
+  var elHudLeft = document.getElementById("hud-left");
+  var elHudRight = document.getElementById("hud-right");
+  var elRecDot = document.getElementById("rec-dot");
+  var elTimerDisplay = document.getElementById("timer-display");
+  var elCountdownOverlay = document.getElementById("countdown-overlay");
+  var elCountdownNum = document.getElementById("countdown-num");
+
+  var elLiveControls = document.getElementById("live-controls");
+  var elReviewControls = document.getElementById("review-controls");
+  var btnStartCam = document.getElementById("btn-start-cam");
+  var btnRecord = document.getElementById("btn-record");
+  var btnStop = document.getElementById("btn-stop");
+  var selDelay = document.getElementById("sel-delay");
+  var btnFlip = document.getElementById("btn-flip");
+  var btnGrid = document.getElementById("btn-grid");
+  var btnNative = document.getElementById("btn-native");
+  var inputNative = document.getElementById("native-video-input");
+
+  var btnUseClip = document.getElementById("btn-use-clip");
+  var btnRetake = document.getElementById("btn-retake");
+  var btnDownload = document.getElementById("btn-download");
+
+  var elStatusLine = document.getElementById("status-line");
+  var elStatusText = document.getElementById("status-text");
+  var elMetaText = document.getElementById("meta-text");
+
+  function postToStreamlit(msg) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true }, msg), "*");
+  }
+
+  function syncHeight() {
+    var h = elRoot ? Math.ceil(elRoot.getBoundingClientRect().height + 6) : 420;
+    postToStreamlit({ type: "streamlit:setFrameHeight", height: Math.max(320, h) });
+  }
+
+  function setStatus(text, kind, meta) {
+    elStatusText.textContent = text || "";
+    elStatusLine.classList.remove("error", "ok");
+    if (kind === "error") elStatusLine.classList.add("error");
+    if (kind === "ok") elStatusLine.classList.add("ok");
+    if (typeof meta !== "undefined") {
+      elMetaText.textContent = meta || "";
+    }
+    syncHeight();
+  }
+
+  function formatTimer(sec) {
+    var s = Math.max(0, sec);
+    var mins = Math.floor(s / 60);
+    var rem = s - mins * 60;
+    var mm = mins < 10 ? "0" + mins : String(mins);
+    var ss = rem < 10 ? "0" + rem.toFixed(1) : rem.toFixed(1);
+    return mm + ":" + ss;
+  }
+
+  function playBeep(freq, durationMs) {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      var ctx = new AudioCtx();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq || 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(function() {
+        try { osc.stop(); ctx.close(); } catch (e) {}
+      }, durationMs || 110);
+    } catch (e) {}
+  }
+
+  function applyArgs(args) {
+    if (!args) return;
+    state.args = Object.assign({}, state.args, args);
+    elProtoBadge.textContent = state.args.protocol_badge || "CAPTURE DIRECTE";
+    elProtoTarget.textContent = state.args.target_hint || "Zoom 1.0x • Corps entier";
+    elReticleLabel.textContent = state.args.reticle_label || "ZONE CORPS 60–80%";
+    elHudLeft.textContent = state.args.hud_left || "Zoom 1.0x • 2,5–4 m";
+    elHudRight.textContent = state.args.hud_right || "30/60 FPS • Caméra fixe";
+    syncHeight();
+  }
+
+  function pickSupportedMime() {
+    if (typeof MediaRecorder === "undefined") return "";
+    var candidates = [
+      "video/mp4;codecs=avc1.42E01E",
+      "video/mp4",
+      "video/webm;codecs=vp8",
+      "video/webm;codecs=vp9",
+      "video/webm"
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        if (MediaRecorder.isTypeSupported(candidates[i])) {
+          return candidates[i];
+        }
+      } catch (e) {}
+    }
+    return "";
+  }
+
+  function extensionFromMime(mime) {
+    var m = String(mime || "").toLowerCase();
+    if (m.indexOf("mp4") !== -1) return ".mp4";
+    if (m.indexOf("quicktime") !== -1 || m.indexOf("mov") !== -1) return ".mov";
+    return ".webm";
+  }
+
+  function stopStream() {
+    if (state.stream) {
+      try {
+        state.stream.getTracks().forEach(function(t) { t.stop(); });
+      } catch (e) {}
+      state.stream = null;
+    }
+    elLiveVideo.srcObject = null;
+  }
+
+  function updateViewMode(mode) {
+    // mode: "idle" | "live" | "recording" | "review"
+    elIdleView.classList.toggle("hidden", mode !== "idle");
+    elLiveVideo.classList.toggle("active", mode === "live" || mode === "recording");
+    elReviewVideo.classList.toggle("active", mode === "review");
+    elReticle.classList.toggle("visible", (mode === "live" || mode === "recording") && state.showGrid);
+    elRecDot.classList.toggle("recording", mode === "recording");
+
+    elLiveControls.classList.toggle("hidden", mode === "review");
+    elReviewControls.classList.toggle("hidden", mode !== "review");
+
+    btnStartCam.classList.toggle("hidden", mode !== "idle");
+    btnRecord.classList.toggle("hidden", mode !== "live");
+    btnStop.classList.toggle("hidden", mode !== "recording");
+    selDelay.classList.toggle("hidden", mode !== "live");
+    btnFlip.classList.toggle("hidden", mode !== "live");
+    btnGrid.classList.toggle("hidden", mode !== "live" && mode !== "recording");
+    btnNative.classList.toggle("hidden", mode === "recording" || mode === "review");
+
+    elLiveVideo.classList.toggle("mirrored", state.facingMode === "user");
+    syncHeight();
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("Caméra web indisponible dans ce navigateur. Utilisez « Caméra mobile » ou l'import ci-dessous.", "error");
+      return;
+    }
+    stopStream();
+    setStatus("Initialisation de la caméra...", "");
+    var constraints = {
+      video: {
+        facingMode: { ideal: state.facingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 60 }
+      },
+      audio: false
+    };
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err1) {
+      try {
+        state.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } catch (err2) {
+        setStatus("Accès caméra refusé ou introuvable (" + (err2.name || "Erreur") + "). Utilisez « Caméra mobile ».", "error");
+        updateViewMode("idle");
+        return;
+      }
+    }
+    elLiveVideo.srcObject = state.stream;
+    try { await elLiveVideo.play(); } catch (e) {}
+
+    var track = state.stream.getVideoTracks()[0];
+    var settings = track && track.getSettings ? track.getSettings() : {};
+    var meta = (settings.width && settings.height)
+      ? (settings.width + "×" + settings.height + (settings.frameRate ? " • " + Math.round(settings.frameRate) + " FPS" : ""))
+      : "Caméra prête";
+    elTimerDisplay.textContent = "00:00.0";
+    updateViewMode("live");
+    setStatus("Caméra active. Cadrez le corps entier dans la zone pointillée.", "ok", meta);
+  }
+
+  function startRecordingNow() {
+    if (!state.stream) return;
+    state.chunks = [];
+    var mime = pickSupportedMime();
+    var opts = { videoBitsPerSecond: 1800000 };
+    if (mime) opts.mimeType = mime;
+
+    try {
+      state.recorder = new MediaRecorder(state.stream, opts);
+    } catch (err) {
+      try {
+        state.recorder = new MediaRecorder(state.stream);
+      } catch (err2) {
+        setStatus("Enregistrement vidéo non supporté sur ce navigateur. Utilisez « Caméra mobile ».", "error");
+        return;
+      }
+    }
+
+    state.recordedMime = state.recorder.mimeType || mime || "video/webm";
+    state.recorder.ondataavailable = function(ev) {
+      if (ev.data && ev.data.size > 0) {
+        state.chunks.push(ev.data);
+      }
+    };
+    state.recorder.onstop = function() {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+      state.isRecording = false;
+      state.recordedDurationSec = Math.max(0.1, (Date.now() - state.recordStartMs) / 1000.0);
+      var blob = new Blob(state.chunks, { type: state.recordedMime });
+      loadReviewBlob(blob, "webcam");
+    };
+
+    state.recordStartMs = Date.now();
+    state.isRecording = true;
+    playBeep(980, 120);
+    state.recorder.start(250);
+    updateViewMode("recording");
+    setStatus("Enregistrement en cours...", "ok");
+
+    state.timerInterval = setInterval(function() {
+      var elapsed = (Date.now() - state.recordStartMs) / 1000.0;
+      elTimerDisplay.textContent = formatTimer(elapsed);
+    }, 100);
+  }
+
+  function beginRecordWithCountdown() {
+    var delaySec = parseInt(selDelay.value || "0", 10);
+    if (delaySec <= 0) {
+      startRecordingNow();
+      return;
+    }
+    var rem = delaySec;
+    elCountdownNum.textContent = String(rem);
+    elCountdownOverlay.classList.add("visible");
+    btnRecord.disabled = true;
+    playBeep(620, 80);
+
+    state.countdownTimer = setInterval(function() {
+      rem -= 1;
+      if (rem <= 0) {
+        clearInterval(state.countdownTimer);
+        state.countdownTimer = null;
+        elCountdownOverlay.classList.remove("visible");
+        btnRecord.disabled = false;
+        startRecordingNow();
+      } else {
+        elCountdownNum.textContent = String(rem);
+        playBeep(620, 80);
+      }
+    }, 1000);
+  }
+
+  function stopRecording() {
+    if (state.countdownTimer) {
+      clearInterval(state.countdownTimer);
+      state.countdownTimer = null;
+      elCountdownOverlay.classList.remove("visible");
+      btnRecord.disabled = false;
+      return;
+    }
+    if (state.recorder && state.recorder.state !== "inactive") {
+      playBeep(520, 120);
+      state.recorder.stop();
+    }
+  }
+
+  function loadReviewBlob(blob, source) {
+    if (state.recordedUrl) {
+      try { URL.revokeObjectURL(state.recordedUrl); } catch (e) {}
+    }
+    state.recordedBlob = blob;
+    state.recordedMime = blob.type || state.recordedMime || "video/webm";
+    state.recordedSource = source || "webcam";
+    state.recordedUrl = URL.createObjectURL(blob);
+    elReviewVideo.src = state.recordedUrl;
+    elReviewVideo.load();
+
+    var mb = (blob.size / (1024 * 1024)).toFixed(2);
+    var durTxt = state.recordedDurationSec > 0 ? (state.recordedDurationSec.toFixed(1) + " s • ") : "";
+    updateViewMode("review");
+    setStatus("Plan filmé prêt. Vérifiez le rendu puis cliquez sur « Utiliser ce plan ».", "ok", durTxt + mb + " Mo");
+  }
+
+  function sendClipToStreamlit() {
+    if (!state.recordedBlob || state.sending) return;
+    if (state.recordedBlob.size > MAX_B64_BYTES) {
+      setStatus("Vidéo trop lourde (" + (state.recordedBlob.size / (1024 * 1024)).toFixed(1) + " Mo). Téléchargez-la et utilisez l'import ci-dessous.", "error");
+      return;
+    }
+    state.sending = true;
+    btnUseClip.disabled = true;
+    btnUseClip.textContent = "Transfert...";
+    setStatus("Envoi du plan vers le moteur biomécanique 3D...", "");
+
+    var reader = new FileReader();
+    reader.onloadend = function() {
+      var dataUrl = String(reader.result || "");
+      var commaIdx = dataUrl.indexOf(",");
+      var b64 = commaIdx !== -1 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+      var ext = extensionFromMime(state.recordedMime);
+      var prefix = (state.args.filename_prefix || "caliperf_clip").replace(/[^a-zA-Z0-9_-]/g, "_");
+      var stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+      var filename = prefix + "_" + stamp + ext;
+      var clipId = String(Date.now()) + "_" + Math.random().toString(36).slice(2, 8);
+
+      postToStreamlit({
+        type: "streamlit:setComponentValue",
+        dataType: "json",
+        value: {
+          clip_id: clipId,
+          filename: filename,
+          mime_type: state.recordedMime,
+          data_b64: b64,
+          duration_sec: Number(state.recordedDurationSec.toFixed(2)),
+          size_bytes: state.recordedBlob.size,
+          source: state.recordedSource
+        }
+      });
+
+      state.sending = false;
+      btnUseClip.disabled = false;
+      btnUseClip.textContent = "Plan envoyé ✓";
+      setStatus("Plan transmis au pipeline 3D (" + filename + ").", "ok");
+      setTimeout(function() {
+        btnUseClip.textContent = "Utiliser ce plan";
+      }, 1800);
+    };
+    reader.onerror = function() {
+      state.sending = false;
+      btnUseClip.disabled = false;
+      btnUseClip.textContent = "Utiliser ce plan";
+      setStatus("Erreur de lecture du fichier vidéo enregistré.", "error");
+    };
+    reader.readAsDataURL(state.recordedBlob);
+  }
+
+  btnStartCam.addEventListener("click", startCamera);
+  btnRecord.addEventListener("click", beginRecordWithCountdown);
+  btnStop.addEventListener("click", stopRecording);
+
+  btnFlip.addEventListener("click", function() {
+    state.facingMode = (state.facingMode === "environment") ? "user" : "environment";
+    startCamera();
+  });
+
+  btnGrid.addEventListener("click", function() {
+    state.showGrid = !state.showGrid;
+    btnGrid.textContent = state.showGrid ? "Guide ON" : "Guide OFF";
+    elReticle.classList.toggle("visible", state.showGrid && (elLiveVideo.classList.contains("active")));
+  });
+
+  btnNative.addEventListener("click", function() {
+    inputNative.value = "";
+    inputNative.click();
+  });
+
+  inputNative.addEventListener("change", function(ev) {
+    var file = ev.target && ev.target.files && ev.target.files[0];
+    if (!file) return;
+    state.recordedDurationSec = 0;
+    loadReviewBlob(file, "native_camera");
+  });
+
+  btnRetake.addEventListener("click", function() {
+    state.recordedBlob = null;
+    elReviewVideo.pause();
+    elReviewVideo.removeAttribute("src");
+    elTimerDisplay.textContent = "00:00.0";
+    if (state.stream) {
+      updateViewMode("live");
+      setStatus("Prêt pour une nouvelle prise.", "");
+    } else {
+      updateViewMode("idle");
+      setStatus("Activez la caméra ou utilisez la caméra mobile.", "");
+    }
+  });
+
+  btnUseClip.addEventListener("click", sendClipToStreamlit);
+
+  btnDownload.addEventListener("click", function() {
+    if (!state.recordedUrl) return;
+    var a = document.createElement("a");
+    var ext = extensionFromMime(state.recordedMime);
+    var prefix = (state.args.filename_prefix || "caliperf_clip").replace(/[^a-zA-Z0-9_-]/g, "_");
+    a.href = state.recordedUrl;
+    a.download = prefix + ext;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  });
+
+  window.addEventListener("message", function(event) {
+    if (!event.data) return;
+    if (event.data.type === "streamlit:render") {
+      applyArgs(event.data.args);
+    }
+  });
+
+  window.addEventListener("resize", syncHeight);
+  window.addEventListener("beforeunload", stopStream);
+
+  postToStreamlit({ type: "streamlit:componentReady", apiVersion: 1 });
+  setTimeout(syncHeight, 60);
+})();
+</script>
+</body>
+</html>

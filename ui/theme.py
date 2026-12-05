@@ -31,6 +31,7 @@ _LUCIDE_PATHS = {
     "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
     "layers": '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
     "calendar": '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    "camera": '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
 }
 
 
@@ -97,7 +98,7 @@ def render_empty_state(
             st.rerun()
 
 
-_DOCK_ICON_NAMES = ["video", "crosshair", "bar-chart-2", "users", "sliders"]
+_DOCK_ICON_NAMES = ["video", "crosshair", "bar-chart-2", "users", "sliders", "camera"]
 _DOCK_ICON_CSS = "\n".join(
     f"""[class*="st-key-nav_dock_btn_{i}"] button p::before {{
     content: "";
@@ -958,7 +959,8 @@ table, .js-plotly-plot, .no-swipe {
 }
 @media (max-width: 480px) {
     [class*="st-key-nav_dock_btn_"] button p {
-        font-size: 0.62rem !important;
+        font-size: 0.58rem !important;
+        letter-spacing: 0.02em !important;
     }
 }
 
@@ -1068,7 +1070,8 @@ SWIPE_ENGINE_JS = r"""
         { icon: '📐', name: 'Calibrage 3D', sub: 'Bibliothèque de Figures & Contrôle Qualité', badge: 'RÉFÉRENTIELS' },
         { icon: '📊', name: 'Stats & ACWR', sub: 'Charge Hebdomadaire, EWMA & Stress Tendineux', badge: 'SUIVI LONGITUDINAL' },
         { icon: '👥', name: 'Athlètes', sub: 'Effectif, Profils & Suivi Personnalisé', badge: 'ESPACE COACH' },
-        { icon: '⚙️', name: 'Réglages', sub: 'Profil, Apparence & Export CSV', badge: 'CONFIGURATION' }
+        { icon: '⚙️', name: 'Réglages', sub: 'Profil, Apparence & Export CSV', badge: 'CONFIGURATION' },
+        { icon: '📹', name: 'Vidéo Directe', sub: 'Capture Caméra, Protocole Calibration & Charge Auto', badge: 'CAPTURE DIRECTE' }
     ];
 
     var state = {
@@ -1413,7 +1416,7 @@ SWIPE_ENGINE_JS = r"""
     }
 
     function captureTabSnapshot(tabIdx) {
-        if (typeof tabIdx !== 'number' || tabIdx < 0 || tabIdx > 4) return;
+        if (typeof tabIdx !== 'number' || tabIdx < 0 || tabIdx >= TAB_META.length) return;
         var blocks = getDockContentBlocks();
         if (!blocks.length) return;
         try {

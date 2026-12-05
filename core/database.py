@@ -1111,6 +1111,7 @@ def set_active_athlete_in_session(athlete_id: int, sync_widgets: bool = False) -
         st.session_state["sidebar_active_athlete_select"] = aid
         st.session_state["stats_athlete_select"] = aid
         st.session_state["studio_athlete_select"] = aid
+        st.session_state["video_athlete_select"] = aid
 
 
 def logout_user_from_session(stay_on_auth_portal: bool = True) -> None:
@@ -1124,6 +1125,15 @@ def logout_user_from_session(stay_on_auth_portal: bool = True) -> None:
     st.session_state.biomech_results = {}
     st.session_state.batch_results = []
     st.session_state.pending_calib_analysis = None
+    for _vk in (
+        "video_tab_active_clip",
+        "video_tab_calib_analysis",
+        "video_tab_load_result",
+        "video_tab_last_clip_id",
+        "video_tab_last_fb_sig",
+        "video_tab_auto_ran_for",
+    ):
+        st.session_state.pop(_vk, None)
     try:
         st.query_params.pop("session", None)
     except Exception:

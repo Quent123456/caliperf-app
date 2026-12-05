@@ -134,6 +134,12 @@ def run_apptest_views(app_path: str, db_url: str):
     at.run()
     _assert_no_errors(at, "Réglages & Exports")
 
+    # Étape H : Onglet Vidéo Directe
+    print("  ✅ 8. Rendu Vue 'Vidéo'")
+    at.session_state["active_tab"] = "📹 Vidéo"
+    at.run()
+    _assert_no_errors(at, "Vidéo Directe")
+
 
 def _assert_no_errors(at, view_name: str):
     """Vérifie l'absence absolue d'exceptions ou d'erreurs Streamlit."""

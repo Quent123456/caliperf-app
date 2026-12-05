@@ -2,7 +2,7 @@
 CaliPerf Pro - Cockpit Biomécanique 3D, Contrôle Qualité & Suivi Longitudinal SQL.
 Point d'entrée haute performance :
 - Connexion hybride SQLAlchemy cachée (@st.cache_resource) PostgreSQL / SQLite
-- Rendu exclusif de l'onglet actif (Lazy Tab Rendering) sur dock 5 pilules 100% synchronisé
+- Rendu exclusif de l'onglet actif (Lazy Tab Rendering) sur dock 6 pilules 100% synchronisé
 - Moteur de swipe mobile stabilisé (overflow-x: clip, zéro décalage d'écran)
 """
 
@@ -42,6 +42,7 @@ MAIN_TABS = [
     "📊 Stats & ACWR",
     "👥 Athlètes",
     "⚙️ Réglages",
+    "📹 Vidéo",
 ]
 
 # Libellés compacts (icônes vectorielles Lucide injectées via CSS ::before)
@@ -51,6 +52,7 @@ NAV_DOCK_LABELS = [
     "Stats",
     "Élèves",
     "Régl.",
+    "Vidéo",
 ]
 
 # 1. Initialisation SQL, restauration de session (?session= sur F5) et Design System
@@ -89,6 +91,7 @@ if curr_role == "coach":
     st.session_state["sidebar_active_athlete_select"] = cur_active_id
     st.session_state["stats_athlete_select"] = cur_active_id
     st.session_state["studio_athlete_select"] = cur_active_id
+    st.session_state["video_athlete_select"] = cur_active_id
     st.session_state["header_active_athlete_select"] = cur_active_id
 
     option_ids = [int(p["id"]) for p in selectable_profiles]
@@ -125,7 +128,7 @@ else:
     fresh_u = get_user_by_id(int(curr_user["id"])) or curr_user
     st.session_state["active_athlete_profile"] = fresh_u
 
-# 4. Dock de navigation 5 pilules (zéro scroll horizontal, synchronisation Python exacte)
+# 4. Dock de navigation 6 pilules (zéro scroll horizontal, synchronisation Python exacte)
 from ui.header import render_active_athlete_pill, render_app_header, render_swipe_hud_and_anchor
 
 render_app_header()
@@ -191,3 +194,6 @@ elif cur_tab == "👥 Athlètes":
 elif cur_tab == "⚙️ Réglages":
     from ui.tab_settings import render_tab_settings
     render_tab_settings()
+elif cur_tab == "📹 Vidéo":
+    from ui.tab_video import render_tab_video
+    render_tab_video()

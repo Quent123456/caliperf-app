@@ -132,7 +132,7 @@ def render_active_athlete_pill() -> None:
         )
 
 
-def render_swipe_hud_and_anchor(num_tabs: int = 5) -> None:
+def render_swipe_hud_and_anchor(num_tabs: int = 6) -> None:
     """Affiche les indicateurs de pagination et l'ancre DOM des onglets principaux."""
     dots_html = "".join('<span class="cali-swipe-dot"></span>' for _ in range(num_tabs))
     render_html(f"""

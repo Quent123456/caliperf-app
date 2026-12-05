@@ -230,6 +230,7 @@ def test_apptest_all_tabs_and_profiles():
             "📊 Stats & ACWR",
             "👥 Athlètes",
             "⚙️ Réglages",
+            "📹 Vidéo",
         ]
 
         test_profiles = [
@@ -262,6 +263,21 @@ def test_apptest_all_tabs_and_profiles():
 
                 # 3. Vérification des textes rendus
                 _check_rendered_texts(at, tab, prof_desc)
+
+                if tab == "📹 Vidéo":
+                    at.radio(key="video_tab_purpose_mode").set_value("Calibration").run()
+                    if len(at.exception) > 0:
+                        tracebacks = "\n".join(str(e) for e in at.exception)
+                        raise AssertionError(
+                            f"❌ [EXCEPTION] dans l'onglet '{tab} (Calibration)' pour le profil '{prof_desc}' :\n{tracebacks}"
+                        )
+                    if len(at.error) > 0:
+                        errors = "\n".join(str(e.value) for e in at.error)
+                        raise AssertionError(
+                            f"❌ [ERREUR ROUGE] dans l'onglet '{tab} (Calibration)' pour le profil '{prof_desc}' :\n{errors}"
+                        )
+                    _check_rendered_texts(at, f"{tab} (Calibration)", prof_desc)
+                    at.radio(key="video_tab_purpose_mode").set_value("Charge automatique").run()
 
     finally:
         # Nettoyage SQLite temporaire
