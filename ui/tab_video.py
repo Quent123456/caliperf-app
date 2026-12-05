@@ -15,6 +15,7 @@ import io
 import os
 import re
 import time
+import zlib
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -37,7 +38,7 @@ from core.database import (
 )
 from core.load_quantification import compute_set_load_bundle
 from core.quality_control import evaluate_calibration_quality
-from core.video_io import temporary_video_file
+from core.video_io import probe_video_duration, temporary_video_file, trim_video_file
 from ui.calibration_qc import render_qc_save_gate, render_quality_diagnostic_card
 from ui.calibration_tutorial import render_tutorial_button
 from ui.tab_studio import (
@@ -129,6 +130,93 @@ def _wrap_uploaded_fallback(uploaded_file: Any, filename_prefix: str) -> Optiona
     std_name = f"{_slugify(filename_prefix, 'video')}_{stamp}{safe_ext}"
     mime = str(getattr(uploaded_file, "type", "") or "video/mp4")
     return RecordedVideoFile(raw, name=std_name, mime_type=mime)
+
+
+def _probe_clip_duration(clip: Any, duration_hint: float = 0.0) -> float:
+    """Durée réelle (s) d'un plan en mémoire (mise en cache par nom + taille)."""
+    cache: Dict[str, float] = st.session_state.setdefault("video_tab_duration_cache", {})
+    sig = f"{getattr(clip, 'name', '')}_{getattr(clip, 'size', 0)}"
+    if sig in cache:
+        return cache[sig]
+    try:
+        with temporary_video_file(clip) as tmp_path:
+            dur = float(probe_video_duration(tmp_path, duration_hint))
+    except Exception:
+        dur = float(duration_hint or 0.0)
+    cache[sig] = dur
+    return dur
+
+
+def _trim_recorded_clip(
+    clip: Any,
+    start_sec: float,
+    end_sec: float,
+    duration_hint: float = 0.0,
+) -> Optional[RecordedVideoFile]:
+    """Rogne un plan sur [start_sec, end_sec] et renvoie un RecordedVideoFile .mp4."""
+    with temporary_video_file(clip) as tmp_path:
+        result = trim_video_file(tmp_path, start_sec, end_sec, duration_hint)
+    base_name, _ = os.path.splitext(str(getattr(clip, "name", "plan") or "plan"))
+    base_name = re.sub(r"_trim\d*$", "", base_name)
+    trimmed = RecordedVideoFile(result["data"], name=f"{base_name}_trim{result['ext']}", mime_type=result["mime_type"])
+    cache: Dict[str, float] = st.session_state.setdefault("video_tab_duration_cache", {})
+    cache[f"{trimmed.name}_{trimmed.size}"] = float(result["duration_sec"])
+    trimmed.trim_info = {k: v for k, v in result.items() if k != "data"}  # type: ignore[attr-defined]
+    return trimmed
+
+
+def _set_active_clip(clip: RecordedVideoFile) -> None:
+    """Remplace le plan actif et réinitialise les analyses dépendantes."""
+    st.session_state["video_tab_active_clip"] = clip
+    st.session_state["video_tab_calib_analysis"] = None
+    st.session_state["video_tab_load_result"] = None
+    st.session_state["video_tab_auto_ran_for"] = None
+
+
+def _render_trim_panel(active_clip: RecordedVideoFile) -> None:
+    """Rognage temporel post-capture côté serveur (plans importés / caméra native)."""
+    full_dur = _probe_clip_duration(active_clip)
+    already_trimmed = bool(getattr(active_clip, "trim_info", None))
+    title = "✂️ Rogner le plan (début / fin)" + (" • déjà rogné" if already_trimmed else "")
+    with st.expander(title, expanded=False):
+        if full_dur < 1.0:
+            st.caption("Plan trop court ou durée illisible : rognage indisponible.")
+            return
+        sig = f"{active_clip.name}_{active_clip.size}"
+        slider_key = f"video_tab_trim_range_{zlib.crc32(sig.encode('utf-8')):08x}"
+        start_sel, end_sel = st.slider(
+            "Sélection à conserver (secondes)",
+            min_value=0.0,
+            max_value=float(round(full_dur, 1)),
+            value=(0.0, float(round(full_dur, 1))),
+            step=0.1,
+            key=slider_key,
+            help="Supprimez la préparation de l'athlète ou l'attente du drop musical avant l'analyse 3D.",
+        )
+        span = max(0.0, end_sel - start_sel)
+        st.caption(f"Conservé : {start_sel:.1f} s → {end_sel:.1f} s • {span:.1f} s sur {full_dur:.1f} s")
+        try:
+            st.video(active_clip, start_time=float(start_sel), end_time=float(end_sel))
+        except Exception:
+            st.video(active_clip)
+        no_change = start_sel <= 0.05 and end_sel >= round(full_dur, 1) - 0.05
+        if st.button(
+            "Appliquer le rognage",
+            key=f"btn_video_tab_apply_trim_{slider_key}",
+            type="primary",
+            use_container_width=True,
+            disabled=no_change or span < 0.5,
+        ):
+            with st.spinner("Rognage du plan en cours..."):
+                try:
+                    trimmed = _trim_recorded_clip(active_clip, start_sel, end_sel, full_dur)
+                except Exception as exc:
+                    st.error(f"Rognage impossible : {exc}")
+                    return
+            if trimmed is not None:
+                _set_active_clip(trimmed)
+                st.toast(f"Plan rogné : {span:.1f} s conservées")
+                st.rerun()
 
 
 def _render_task_assistance_card(
@@ -936,11 +1024,20 @@ def render_tab_video() -> None:
             decoded_clip = _decode_component_clip(captured_payload)
             if decoded_clip is not None:
                 st.session_state["video_tab_last_clip_id"] = clip_id
-                st.session_state["video_tab_active_clip"] = decoded_clip
-                st.session_state["video_tab_calib_analysis"] = None
-                st.session_state["video_tab_load_result"] = None
-                st.session_state["video_tab_auto_ran_for"] = None
-                st.toast(f"Plan capturé : {decoded_clip.name} ({decoded_clip.size / (1024 * 1024):.2f} Mo)")
+                final_clip = decoded_clip
+                if bool(captured_payload.get("trim_applied")):
+                    try:
+                        t_start = float(captured_payload.get("trim_start_sec") or 0.0)
+                        t_end = float(captured_payload.get("trim_end_sec") or 0.0)
+                        dur_hint = float(captured_payload.get("duration_sec") or 0.0)
+                        with st.spinner(f"Rognage du plan ({t_start:.1f} s → {t_end:.1f} s)..."):
+                            trimmed = _trim_recorded_clip(decoded_clip, t_start, t_end, dur_hint)
+                        if trimmed is not None:
+                            final_clip = trimmed
+                    except Exception as exc:
+                        st.warning(f"Rognage impossible ({exc}) : le plan complet est conservé.")
+                _set_active_clip(final_clip)
+                st.toast(f"Plan capturé : {final_clip.name} ({final_clip.size / (1024 * 1024):.2f} Mo)")
 
     with st.expander("Alternative : caméra smartphone native / fichier volumineux", expanded=False):
         fallback_upload = st.file_uploader(
@@ -954,10 +1051,7 @@ def render_tab_video() -> None:
                 wrapped = _wrap_uploaded_fallback(fallback_upload, cam_args["filename_prefix"])
                 if wrapped is not None:
                     st.session_state["video_tab_last_fb_sig"] = fb_sig
-                    st.session_state["video_tab_active_clip"] = wrapped
-                    st.session_state["video_tab_calib_analysis"] = None
-                    st.session_state["video_tab_load_result"] = None
-                    st.session_state["video_tab_auto_ran_for"] = None
+                    _set_active_clip(wrapped)
                     st.toast(f"Plan chargé : {wrapped.name}")
 
     # ==========================================================================
@@ -967,6 +1061,11 @@ def render_tab_video() -> None:
     if active_clip is None:
         return
 
+    trim_info = getattr(active_clip, "trim_info", None) or {}
+    trim_badge = (
+        f" • ✂️ {float(trim_info.get('start_sec', 0.0)):.1f}–{float(trim_info.get('end_sec', 0.0)):.1f} s"
+        if trim_info else ""
+    )
     c_info, c_clr = st.columns([2.6, 1.0])
     with c_info:
         size_mb = active_clip.size / (1024.0 * 1024.0)
@@ -975,7 +1074,7 @@ def render_tab_video() -> None:
                 <span style="font-size:0.8rem; font-weight:600; color:#F4F4F6;">
                     Plan actif : <span style="font-family:'JetBrains Mono',monospace; color:#FF5500;">{html.escape(active_clip.name)}</span>
                 </span>
-                <span class="badge-cyan cali-tabular">{size_mb:.2f} Mo • {html.escape(purpose_mode)}</span>
+                <span class="badge-cyan cali-tabular">{size_mb:.2f} Mo • {html.escape(purpose_mode)}{html.escape(trim_badge)}</span>
             </div>
         """)
     with c_clr:
@@ -985,6 +1084,8 @@ def render_tab_video() -> None:
             st.session_state["video_tab_load_result"] = None
             st.session_state["video_tab_auto_ran_for"] = None
             st.rerun()
+
+    _render_trim_panel(active_clip)
 
     if purpose_mode == "Calibration":
         _render_calibration_post_capture(

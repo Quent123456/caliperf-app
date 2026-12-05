@@ -288,6 +288,63 @@ def test_apptest_all_tabs_and_profiles():
                 pass
 
 
+def test_video_recorder_viewport_and_trim():
+    """Vérifie le cadrage plein capteur (sans bandes noires) et le rognage temporel."""
+    recorder_html_path = os.path.join(PROJECT_ROOT, "ui", "camera_recorder", "index.html")
+    assert os.path.isfile(recorder_html_path), "ui/camera_recorder/index.html introuvable."
+    with open(recorder_html_path, "r", encoding="utf-8") as fh:
+        html_src = fh.read()
+
+    for marker in (
+        "syncViewportToVideo",
+        "is-portrait",
+        "trim-panel",
+        "trim-start-range",
+        "trim-end-range",
+        "btn-mark-start",
+        "btn-mark-end",
+        "btn-preview-trim",
+        "trim_applied",
+        "trim_start_sec",
+        "trim_end_sec",
+    ):
+        assert marker in html_src, f"Marqueur caméra/rognage absent de index.html : {marker}"
+
+    import cv2
+    import numpy as np
+    import tempfile
+    from core.video_io import probe_video_duration, trim_video_file
+
+    tmp = tempfile.NamedTemporaryFile(delete=False, prefix="caliperf_smoke_trim_", suffix=".mp4")
+    tmp_path = tmp.name
+    tmp.close()
+    try:
+        # Vidéo synthétique portrait (180x320) de 4.0s à 30 FPS (120 images)
+        writer = cv2.VideoWriter(tmp_path, cv2.VideoWriter_fourcc(*"mp4v"), 30.0, (180, 320))
+        assert writer.isOpened(), "Impossible de créer la vidéo synthétique de test."
+        for i in range(120):
+            frame = np.full((320, 180, 3), i * 2, dtype=np.uint8)
+            writer.write(frame)
+        writer.release()
+
+        full_dur = probe_video_duration(tmp_path)
+        assert 3.8 <= full_dur <= 4.2, f"Durée sondée inattendue : {full_dur}"
+
+        trimmed = trim_video_file(tmp_path, start_sec=1.0, end_sec=3.0, duration_hint=full_dur)
+        assert trimmed["ext"] == ".mp4", f"Extension inattendue : {trimmed['ext']}"
+        assert trimmed["mime_type"] == "video/mp4"
+        assert 55 <= trimmed["frames"] <= 62, f"Nombre d'images rognées inattendu : {trimmed['frames']}"
+        assert 1.8 <= trimmed["duration_sec"] <= 2.2, f"Durée rognée inattendue : {trimmed['duration_sec']}"
+        assert 28.0 <= trimmed["fps"] <= 32.0, f"FPS rogné inattendu : {trimmed['fps']}"
+        assert len(trimmed["data"]) > 1000, "Sortie vidéo rognée trop petite."
+    finally:
+        if os.path.isfile(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+
+
 # ---------------------------------------------------------------------------
 # Point d'entrée principal
 # ---------------------------------------------------------------------------
@@ -314,6 +371,9 @@ def run_smoke_ux():
 
         test_apptest_all_tabs_and_profiles()
         print("  ✅ 6. Rendu AppTest de TOUS les onglets validé (profil données + profil vide, 0 exception, 0 erreur rouge)")
+
+        test_video_recorder_viewport_and_trim()
+        print("  ✅ 7. Cadrage plein capteur (sans bandes noires) + rognage temporel post-capture validés")
 
         elapsed = time.perf_counter() - start_time
         print(f"\n🎉 [SUCCÈS] Sanctuaire UX & Rendu AppTest 100% validés en {elapsed:.2f}s.")

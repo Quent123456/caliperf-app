@@ -1132,6 +1132,7 @@ def logout_user_from_session(stay_on_auth_portal: bool = True) -> None:
         "video_tab_last_clip_id",
         "video_tab_last_fb_sig",
         "video_tab_auto_ran_for",
+        "video_tab_duration_cache",
     ):
         st.session_state.pop(_vk, None)
     try:

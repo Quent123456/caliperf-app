@@ -74,12 +74,11 @@
     font-weight: 600;
   }
 
+  /* Viewport dynamique : s'adapte au ratio réel du capteur (portrait ou paysage) sans bandes noires */
   .viewport-wrap {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
-    min-height: 240px;
-    max-height: 410px;
+    min-height: 220px;
     background: #09090B;
     overflow: hidden;
     display: flex;
@@ -87,11 +86,15 @@
     justify-content: center;
   }
 
+  .viewport-wrap.is-idle {
+    aspect-ratio: 16 / 9;
+    max-height: 280px;
+  }
+
   @media (max-width: 560px) {
-    .viewport-wrap {
+    .viewport-wrap.is-idle {
       aspect-ratio: 4 / 3;
-      min-height: 250px;
-      max-height: 360px;
+      max-height: 240px;
     }
   }
 
@@ -154,10 +157,13 @@
     line-height: 1.45;
   }
 
-  /* Reticle Overlay (60-80% framing box + HUD) */
+  /* Reticle Overlay : calé dynamiquement sur le rectangle vidéo réellement filmé */
   .reticle-overlay {
     position: absolute;
-    inset: 0;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
     display: none;
   }
@@ -169,11 +175,19 @@
   .frame-guide {
     position: absolute;
     top: 10%;
-    bottom: 10%;
-    left: 14%;
-    right: 14%;
-    border: 1.5px dashed rgba(255, 85, 0, 0.72);
+    bottom: 12%;
+    left: 12%;
+    right: 12%;
+    border: 1.5px dashed rgba(255, 85, 0, 0.82);
     border-radius: 6px;
+    box-shadow: inset 0 0 0 1px rgba(14, 14, 16, 0.28);
+  }
+
+  .reticle-overlay.is-portrait .frame-guide {
+    top: 10%;
+    bottom: 11%;
+    left: 7%;
+    right: 7%;
   }
 
   .frame-guide-label {
@@ -181,14 +195,14 @@
     top: -1px;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: rgba(14, 14, 16, 0.88);
-    border: 1px solid rgba(255, 85, 0, 0.55);
+    background: rgba(14, 14, 16, 0.90);
+    border: 1px solid rgba(255, 85, 0, 0.65);
     color: #FF5500;
     font-family: 'JetBrains Mono', monospace;
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.05em;
-    padding: 1px 7px;
+    padding: 2px 7px;
     border-radius: 3px;
     white-space: nowrap;
   }
@@ -199,7 +213,7 @@
     right: 6%;
     top: 50%;
     height: 1px;
-    background: rgba(244, 244, 246, 0.16);
+    background: rgba(244, 244, 246, 0.22);
   }
 
   .hud-top-right {
@@ -284,6 +298,183 @@
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--text);
+  }
+
+  /* Panneau de rognage temporel post-enregistrement */
+  .trim-panel {
+    background: #121216;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .trim-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .trim-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .trim-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--elevated);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .trim-badge.active {
+    background: rgba(255, 85, 0, 0.16);
+    border-color: rgba(255, 85, 0, 0.6);
+    color: var(--accent);
+  }
+
+  .trim-summary {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: #D4D4DC;
+  }
+
+  .trim-track-wrap {
+    position: relative;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .trim-track-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 10px;
+    background: #09090B;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .trim-track-selection {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0%;
+    width: 100%;
+    background: rgba(255, 85, 0, 0.42);
+    border-left: 2px solid var(--accent);
+    border-right: 2px solid var(--accent);
+  }
+
+  .trim-playhead {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    background: #F4F4F6;
+    border-radius: 1px;
+    left: 0%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  input[type="range"].trim-range {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 36px;
+    margin: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  input[type="range"].trim-range::-webkit-slider-runnable-track {
+    height: 10px;
+    background: transparent;
+  }
+
+  input[type="range"].trim-range::-moz-range-track {
+    height: 10px;
+    background: transparent;
+  }
+
+  input[type="range"].trim-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    width: 22px;
+    height: 28px;
+    margin-top: -9px;
+    border-radius: 4px;
+    background: var(--accent);
+    border: 2px solid #0E0E10;
+    box-shadow: 0 0 0 1px rgba(255, 85, 0, 0.9);
+    cursor: ew-resize;
+  }
+
+  input[type="range"].trim-range::-moz-range-thumb {
+    pointer-events: auto;
+    width: 22px;
+    height: 28px;
+    border-radius: 4px;
+    background: var(--accent);
+    border: 2px solid #0E0E10;
+    box-shadow: 0 0 0 1px rgba(255, 85, 0, 0.9);
+    cursor: ew-resize;
+  }
+
+  input[type="range"].trim-range.trim-end::-webkit-slider-thumb {
+    background: #F4F4F6;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  input[type="range"].trim-range.trim-end::-moz-range-thumb {
+    background: #F4F4F6;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .trim-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .btn-trim {
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    flex: 1 1 auto;
+  }
+
+  .trim-hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.35;
   }
 
   .controls-bar {
@@ -411,7 +602,7 @@
     <span class="proto-target" id="proto-target">Zoom 1.0x • Corps entier</span>
   </div>
 
-  <div class="viewport-wrap">
+  <div class="viewport-wrap is-idle" id="viewport-wrap">
     <div class="idle-placeholder" id="idle-view">
       <div class="idle-icon">
         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -429,7 +620,7 @@
     <video id="review-video" class="review-feed" controls playsinline></video>
 
     <div class="reticle-overlay" id="reticle-overlay">
-      <div class="frame-guide">
+      <div class="frame-guide" id="frame-guide">
         <span class="frame-guide-label" id="reticle-label">ZONE CORPS 60–80%</span>
         <div class="frame-horizon"></div>
       </div>
@@ -469,6 +660,37 @@
       <input type="file" accept="video/*" capture="environment" id="native-video-input" class="native-input" />
     </div>
 
+    <!-- Panneau de rognage (crop temporel) après la fin de l'enregistrement -->
+    <div class="trim-panel hidden" id="trim-panel">
+      <div class="trim-header">
+        <span class="trim-title">
+          ✂️ Découpe du plan
+          <span class="trim-badge" id="trim-badge">PLAN COMPLET</span>
+        </span>
+        <span class="trim-summary" id="trim-summary">00:00.0 → 00:00.0 (0.0 s)</span>
+      </div>
+
+      <div class="trim-track-wrap" id="trim-track-wrap">
+        <div class="trim-track-bg">
+          <div class="trim-track-selection" id="trim-selection"></div>
+        </div>
+        <div class="trim-playhead" id="trim-playhead"></div>
+        <input type="range" id="trim-start-range" class="trim-range trim-start" min="0" max="10" step="0.1" value="0" aria-label="Début de la sélection" />
+        <input type="range" id="trim-end-range" class="trim-range trim-end" min="0" max="10" step="0.1" value="10" aria-label="Fin de la sélection" />
+      </div>
+
+      <div class="trim-actions">
+        <button type="button" class="btn btn-trim" id="btn-mark-start" title="Couper tout ce qui précède la position actuelle">[ Début ici</button>
+        <button type="button" class="btn btn-trim" id="btn-mark-end" title="Couper tout ce qui suit la position actuelle">Fin ici ]</button>
+        <button type="button" class="btn btn-trim" id="btn-preview-trim" title="Lire uniquement la portion sélectionnée">▶ Aperçu</button>
+        <button type="button" class="btn btn-trim" id="btn-reset-trim" title="Rétablir toute la vidéo">↺ Tout</button>
+      </div>
+
+      <div class="trim-hint">
+        Glissez les poignées (ou placez la lecture au bon moment puis appuyez sur <strong>[ Début ici</strong> / <strong>Fin ici ]</strong>) pour couper la mise en place ou l'attente musicale.
+      </div>
+    </div>
+
     <!-- Ligne 2 : Contrôles post-enregistrement -->
     <div class="controls-row hidden" id="review-controls">
       <button type="button" class="btn btn-primary" id="btn-use-clip">Utiliser ce plan</button>
@@ -486,6 +708,8 @@
 <script>
 (function() {
   var MAX_B64_BYTES = 38 * 1024 * 1024;
+  var MIN_TRIM_SPAN = 0.5;
+
   var state = {
     args: {
       mode: "auto_load",
@@ -497,6 +721,7 @@
       filename_prefix: "caliperf_clip",
       auto_send: false
     },
+    viewMode: "idle",
     stream: null,
     recorder: null,
     chunks: [],
@@ -511,10 +736,17 @@
     recordedUrl: null,
     recordedMime: "video/webm",
     recordedSource: "webcam",
-    sending: false
+    sending: false,
+    // État du rognage temporel
+    trimDuration: 0,
+    trimStart: 0,
+    trimEnd: 0,
+    previewLoopActive: false,
+    probingDuration: false
   };
 
   var elRoot = document.getElementById("recorder-root");
+  var elViewport = document.getElementById("viewport-wrap");
   var elProtoBadge = document.getElementById("proto-badge");
   var elProtoTarget = document.getElementById("proto-target");
   var elIdleView = document.getElementById("idle-view");
@@ -539,6 +771,18 @@
   var btnGrid = document.getElementById("btn-grid");
   var btnNative = document.getElementById("btn-native");
   var inputNative = document.getElementById("native-video-input");
+
+  var elTrimPanel = document.getElementById("trim-panel");
+  var elTrimBadge = document.getElementById("trim-badge");
+  var elTrimSummary = document.getElementById("trim-summary");
+  var elTrimSelection = document.getElementById("trim-selection");
+  var elTrimPlayhead = document.getElementById("trim-playhead");
+  var rngTrimStart = document.getElementById("trim-start-range");
+  var rngTrimEnd = document.getElementById("trim-end-range");
+  var btnMarkStart = document.getElementById("btn-mark-start");
+  var btnMarkEnd = document.getElementById("btn-mark-end");
+  var btnPreviewTrim = document.getElementById("btn-preview-trim");
+  var btnResetTrim = document.getElementById("btn-reset-trim");
 
   var btnUseClip = document.getElementById("btn-use-clip");
   var btnRetake = document.getElementById("btn-retake");
@@ -569,7 +813,7 @@
   }
 
   function formatTimer(sec) {
-    var s = Math.max(0, sec);
+    var s = Math.max(0, Number(sec) || 0);
     var mins = Math.floor(s / 60);
     var rem = s - mins * 60;
     var mm = mins < 10 ? "0" + mins : String(mins);
@@ -594,6 +838,205 @@
         try { osc.stop(); ctx.close(); } catch (e) {}
       }, durationMs || 110);
     } catch (e) {}
+  }
+
+  /* ==========================================================================
+     ADAPTATION PLEIN CAPTEUR (SANS BANDES NOIRES) & CALAGE DU GUIDE 60-80%
+     ========================================================================== */
+  function getActiveVideoElement() {
+    if (state.viewMode === "review") return elReviewVideo;
+    if (state.viewMode === "live" || state.viewMode === "recording") return elLiveVideo;
+    return null;
+  }
+
+  function getVideoNaturalDims(videoEl) {
+    if (!videoEl) return { w: 0, h: 0 };
+    var w = videoEl.videoWidth || 0;
+    var h = videoEl.videoHeight || 0;
+    if ((!w || !h) && videoEl === elLiveVideo && state.stream) {
+      var track = state.stream.getVideoTracks()[0];
+      var settings = track && track.getSettings ? track.getSettings() : {};
+      if (settings.width && settings.height) {
+        w = settings.width;
+        h = settings.height;
+      }
+    }
+    return { w: w, h: h };
+  }
+
+  function syncViewportToVideo() {
+    var vid = getActiveVideoElement();
+    if (!vid || state.viewMode === "idle") {
+      elViewport.classList.add("is-idle");
+      elViewport.style.height = "";
+      elReticle.style.left = "0px";
+      elReticle.style.top = "0px";
+      elReticle.style.width = "100%";
+      elReticle.style.height = "100%";
+      elReticle.classList.remove("is-portrait");
+      syncHeight();
+      return;
+    }
+
+    elViewport.classList.remove("is-idle");
+    var dims = getVideoNaturalDims(vid);
+    var containerW = elViewport.clientWidth || (elRoot ? elRoot.clientWidth : 360) || 360;
+
+    if (!dims.w || !dims.h) {
+      // Attente de loadedmetadata : hauteur provisoire confortable
+      var fallbackH = containerW <= 560 ? Math.round(containerW * 1.25) : Math.round(containerW * 9 / 16);
+      elViewport.style.height = Math.max(240, Math.min(540, fallbackH)) + "px";
+      syncHeight();
+      return;
+    }
+
+    var naturalRatio = dims.w / dims.h;
+    var idealH = Math.round(containerW / naturalRatio);
+    // Sur mobile portrait (<= 560px), on libère toute la hauteur du capteur (jusqu'à 720px)
+    // pour éliminer totalement les bandes noires gauche/droite.
+    // Sur grand écran, on borne la hauteur pour garder les boutons visibles sans scroller.
+    var maxH = containerW <= 560 ? Math.min(Math.round(containerW * 1.88), 720) : 540;
+    var targetH = Math.max(240, Math.min(maxH, idealH));
+    elViewport.style.height = targetH + "px";
+
+    // Calcul du rectangle exact occupé par l'image vidéo réelle (object-fit: contain)
+    // afin que la zone 60-80% corresponde à 100% à la surface filmée, jamais aux bordures.
+    var renderedW = containerW;
+    var renderedH = targetH;
+    var boxRatio = containerW / targetH;
+    if (boxRatio > naturalRatio + 0.005) {
+      renderedH = targetH;
+      renderedW = Math.round(targetH * naturalRatio);
+    } else if (boxRatio < naturalRatio - 0.005) {
+      renderedW = containerW;
+      renderedH = Math.round(containerW / naturalRatio);
+    }
+    var offsetX = Math.round((containerW - renderedW) / 2);
+    var offsetY = Math.round((targetH - renderedH) / 2);
+
+    elReticle.style.left = offsetX + "px";
+    elReticle.style.top = offsetY + "px";
+    elReticle.style.width = renderedW + "px";
+    elReticle.style.height = renderedH + "px";
+    elReticle.classList.toggle("is-portrait", dims.h > dims.w);
+
+    syncHeight();
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(syncHeight);
+    }
+  }
+
+  /* ==========================================================================
+     ROGNAGE TEMPOREL (CROP DÉBUT / FIN POST-ENREGISTREMENT)
+     ========================================================================== */
+  function isTrimApplied() {
+    if (!(state.trimDuration > MIN_TRIM_SPAN)) return false;
+    return state.trimStart > 0.08 || (state.trimDuration - state.trimEnd) > 0.08;
+  }
+
+  function updateTrimUI() {
+    var dur = state.trimDuration;
+    var hasDur = dur >= MIN_TRIM_SPAN;
+    elTrimPanel.classList.toggle("hidden", state.viewMode !== "review" || !hasDur);
+    if (!hasDur) {
+      btnUseClip.textContent = "Utiliser ce plan";
+      syncHeight();
+      return;
+    }
+
+    var start = Math.max(0, Math.min(state.trimStart, dur - MIN_TRIM_SPAN));
+    var end = Math.max(start + MIN_TRIM_SPAN, Math.min(state.trimEnd, dur));
+    state.trimStart = start;
+    state.trimEnd = end;
+
+    rngTrimStart.max = dur.toFixed(1);
+    rngTrimEnd.max = dur.toFixed(1);
+    rngTrimStart.value = start.toFixed(1);
+    rngTrimEnd.value = end.toFixed(1);
+    rngTrimStart.style.zIndex = (start > dur * 0.85) ? "5" : "3";
+    rngTrimEnd.style.zIndex = "4";
+
+    var leftPct = (start / dur) * 100;
+    var widthPct = Math.max(1, ((end - start) / dur) * 100);
+    elTrimSelection.style.left = leftPct.toFixed(2) + "%";
+    elTrimSelection.style.width = widthPct.toFixed(2) + "%";
+
+    var span = end - start;
+    var trimmed = isTrimApplied();
+    elTrimSummary.textContent = formatTimer(start) + " → " + formatTimer(end) + " (" + span.toFixed(1) + " s)";
+    elTrimBadge.textContent = trimmed ? "EXTRAIT SÉLECTIONNÉ" : "PLAN COMPLET";
+    elTrimBadge.classList.toggle("active", trimmed);
+
+    if (!state.sending) {
+      btnUseClip.textContent = trimmed
+        ? ("Utiliser l'extrait (" + span.toFixed(1) + " s)")
+        : "Utiliser ce plan";
+    }
+    updatePlayhead();
+    syncHeight();
+  }
+
+  function updatePlayhead() {
+    var dur = state.trimDuration;
+    if (!(dur > 0)) return;
+    var cur = Math.max(0, Math.min(dur, elReviewVideo.currentTime || 0));
+    elTrimPlayhead.style.left = ((cur / dur) * 100).toFixed(2) + "%";
+  }
+
+  function initTrimForDuration(durSec) {
+    var d = Number(durSec) || 0;
+    if (!Number.isFinite(d) || d <= 0) {
+      state.trimDuration = 0;
+      state.trimStart = 0;
+      state.trimEnd = 0;
+      updateTrimUI();
+      return;
+    }
+    var prevDur = state.trimDuration;
+    var wasUntrimmed = !isTrimApplied();
+    state.trimDuration = Math.round(d * 10) / 10;
+    if (prevDur <= 0 || wasUntrimmed) {
+      state.trimStart = 0;
+      state.trimEnd = state.trimDuration;
+    } else {
+      state.trimStart = Math.min(state.trimStart, Math.max(0, state.trimDuration - MIN_TRIM_SPAN));
+      state.trimEnd = Math.min(state.trimEnd, state.trimDuration);
+      if (state.trimEnd - state.trimStart < MIN_TRIM_SPAN) {
+        state.trimStart = 0;
+        state.trimEnd = state.trimDuration;
+      }
+    }
+    updateTrimUI();
+  }
+
+  function probeWebmDurationIfNeeded() {
+    if (!elReviewVideo || state.probingDuration) return;
+    var d = elReviewVideo.duration;
+    if (Number.isFinite(d) && d > 0) {
+      state.recordedDurationSec = d;
+      initTrimForDuration(d);
+      return;
+    }
+    // Contournement classique WebM MediaRecorder (duration === Infinity dans Chrome)
+    state.probingDuration = true;
+    var onSeekedProbe = function() {
+      elReviewVideo.removeEventListener("timeupdate", onSeekedProbe);
+      elReviewVideo.removeEventListener("durationchange", onSeekedProbe);
+      state.probingDuration = false;
+      var resolved = elReviewVideo.duration;
+      if (Number.isFinite(resolved) && resolved > 0) {
+        state.recordedDurationSec = resolved;
+        initTrimForDuration(resolved);
+      }
+      try { elReviewVideo.currentTime = 0; } catch (e) {}
+    };
+    elReviewVideo.addEventListener("timeupdate", onSeekedProbe);
+    elReviewVideo.addEventListener("durationchange", onSeekedProbe);
+    try {
+      elReviewVideo.currentTime = 1e7;
+    } catch (e) {
+      state.probingDuration = false;
+    }
   }
 
   function applyArgs(args) {
@@ -645,6 +1088,7 @@
 
   function updateViewMode(mode) {
     // mode: "idle" | "live" | "recording" | "review"
+    state.viewMode = mode;
     elIdleView.classList.toggle("hidden", mode !== "idle");
     elLiveVideo.classList.toggle("active", mode === "live" || mode === "recording");
     elReviewVideo.classList.toggle("active", mode === "review");
@@ -653,6 +1097,10 @@
 
     elLiveControls.classList.toggle("hidden", mode === "review");
     elReviewControls.classList.toggle("hidden", mode !== "review");
+    if (mode !== "review") {
+      elTrimPanel.classList.add("hidden");
+      state.previewLoopActive = false;
+    }
 
     btnStartCam.classList.toggle("hidden", mode !== "idle");
     btnRecord.classList.toggle("hidden", mode !== "live");
@@ -663,7 +1111,7 @@
     btnNative.classList.toggle("hidden", mode === "recording" || mode === "review");
 
     elLiveVideo.classList.toggle("mirrored", state.facingMode === "user");
-    syncHeight();
+    syncViewportToVideo();
   }
 
   async function startCamera() {
@@ -698,11 +1146,14 @@
 
     var track = state.stream.getVideoTracks()[0];
     var settings = track && track.getSettings ? track.getSettings() : {};
-    var meta = (settings.width && settings.height)
-      ? (settings.width + "×" + settings.height + (settings.frameRate ? " • " + Math.round(settings.frameRate) + " FPS" : ""))
+    var vw = elLiveVideo.videoWidth || settings.width || 0;
+    var vh = elLiveVideo.videoHeight || settings.height || 0;
+    var meta = (vw && vh)
+      ? (vw + "×" + vh + (settings.frameRate ? " • " + Math.round(settings.frameRate) + " FPS" : ""))
       : "Caméra prête";
     elTimerDisplay.textContent = "00:00.0";
     updateViewMode("live");
+    setTimeout(syncViewportToVideo, 120);
     setStatus("Caméra active. Cadrez le corps entier dans la zone pointillée.", "ok", meta);
   }
 
@@ -801,13 +1252,22 @@
     state.recordedMime = blob.type || state.recordedMime || "video/webm";
     state.recordedSource = source || "webcam";
     state.recordedUrl = URL.createObjectURL(blob);
+    state.trimDuration = 0;
+    state.trimStart = 0;
+    state.trimEnd = 0;
+    state.previewLoopActive = false;
+    state.probingDuration = false;
+
     elReviewVideo.src = state.recordedUrl;
     elReviewVideo.load();
 
     var mb = (blob.size / (1024 * 1024)).toFixed(2);
     var durTxt = state.recordedDurationSec > 0 ? (state.recordedDurationSec.toFixed(1) + " s • ") : "";
     updateViewMode("review");
-    setStatus("Plan filmé prêt. Vérifiez le rendu puis cliquez sur « Utiliser ce plan ».", "ok", durTxt + mb + " Mo");
+    if (state.recordedDurationSec > 0) {
+      initTrimForDuration(state.recordedDurationSec);
+    }
+    setStatus("Plan filmé prêt. Ajustez la découpe si besoin puis cliquez sur « Utiliser ce plan ».", "ok", durTxt + mb + " Mo");
   }
 
   function sendClipToStreamlit() {
@@ -816,10 +1276,16 @@
       setStatus("Vidéo trop lourde (" + (state.recordedBlob.size / (1024 * 1024)).toFixed(1) + " Mo). Téléchargez-la et utilisez l'import ci-dessous.", "error");
       return;
     }
+    var trimmed = isTrimApplied();
     state.sending = true;
     btnUseClip.disabled = true;
-    btnUseClip.textContent = "Transfert...";
-    setStatus("Envoi du plan vers le moteur biomécanique 3D...", "");
+    btnUseClip.textContent = trimmed ? "Découpe & transfert..." : "Transfert...";
+    setStatus(
+      trimmed
+        ? ("Envoi et découpe de l'extrait (" + formatTimer(state.trimStart) + " → " + formatTimer(state.trimEnd) + ") vers le moteur 3D...")
+        : "Envoi du plan vers le moteur biomécanique 3D...",
+      ""
+    );
 
     var reader = new FileReader();
     reader.onloadend = function() {
@@ -831,6 +1297,7 @@
       var stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
       var filename = prefix + "_" + stamp + ext;
       var clipId = String(Date.now()) + "_" + Math.random().toString(36).slice(2, 8);
+      var totalDur = state.trimDuration > 0 ? state.trimDuration : state.recordedDurationSec;
 
       postToStreamlit({
         type: "streamlit:setComponentValue",
@@ -840,29 +1307,115 @@
           filename: filename,
           mime_type: state.recordedMime,
           data_b64: b64,
-          duration_sec: Number(state.recordedDurationSec.toFixed(2)),
+          duration_sec: Number((totalDur || 0).toFixed(2)),
           size_bytes: state.recordedBlob.size,
-          source: state.recordedSource
+          source: state.recordedSource,
+          trim_applied: trimmed,
+          trim_start_sec: trimmed ? Number(state.trimStart.toFixed(2)) : 0,
+          trim_end_sec: trimmed ? Number(state.trimEnd.toFixed(2)) : Number((totalDur || 0).toFixed(2))
         }
       });
 
       state.sending = false;
       btnUseClip.disabled = false;
-      btnUseClip.textContent = "Plan envoyé ✓";
+      btnUseClip.textContent = trimmed ? "Extrait envoyé ✓" : "Plan envoyé ✓";
       setStatus("Plan transmis au pipeline 3D (" + filename + ").", "ok");
       setTimeout(function() {
-        btnUseClip.textContent = "Utiliser ce plan";
+        updateTrimUI();
       }, 1800);
     };
     reader.onerror = function() {
       state.sending = false;
       btnUseClip.disabled = false;
-      btnUseClip.textContent = "Utiliser ce plan";
+      updateTrimUI();
       setStatus("Erreur de lecture du fichier vidéo enregistré.", "error");
     };
     reader.readAsDataURL(state.recordedBlob);
   }
 
+  /* Événements vidéo (adaptation ratio & timeline de découpe) */
+  elLiveVideo.addEventListener("loadedmetadata", syncViewportToVideo);
+  elLiveVideo.addEventListener("resize", syncViewportToVideo);
+
+  elReviewVideo.addEventListener("loadedmetadata", function() {
+    syncViewportToVideo();
+    probeWebmDurationIfNeeded();
+  });
+  elReviewVideo.addEventListener("resize", syncViewportToVideo);
+  elReviewVideo.addEventListener("durationchange", function() {
+    if (Number.isFinite(elReviewVideo.duration) && elReviewVideo.duration > 0) {
+      state.recordedDurationSec = elReviewVideo.duration;
+      initTrimForDuration(elReviewVideo.duration);
+    }
+  });
+  elReviewVideo.addEventListener("timeupdate", function() {
+    if (state.probingDuration) return;
+    updatePlayhead();
+    if (state.previewLoopActive && state.trimEnd > 0 && elReviewVideo.currentTime >= state.trimEnd) {
+      elReviewVideo.pause();
+      state.previewLoopActive = false;
+      try { elReviewVideo.currentTime = state.trimStart; } catch (e) {}
+    }
+  });
+
+  /* Contrôles de découpe */
+  rngTrimStart.addEventListener("input", function() {
+    var val = parseFloat(rngTrimStart.value) || 0;
+    if (val > state.trimEnd - MIN_TRIM_SPAN) {
+      val = Math.max(0, state.trimEnd - MIN_TRIM_SPAN);
+    }
+    state.trimStart = val;
+    state.previewLoopActive = false;
+    try { elReviewVideo.currentTime = val; } catch (e) {}
+    updateTrimUI();
+  });
+
+  rngTrimEnd.addEventListener("input", function() {
+    var val = parseFloat(rngTrimEnd.value) || state.trimDuration;
+    if (val < state.trimStart + MIN_TRIM_SPAN) {
+      val = Math.min(state.trimDuration, state.trimStart + MIN_TRIM_SPAN);
+    }
+    state.trimEnd = val;
+    state.previewLoopActive = false;
+    try { elReviewVideo.currentTime = val; } catch (e) {}
+    updateTrimUI();
+  });
+
+  btnMarkStart.addEventListener("click", function() {
+    if (!(state.trimDuration > MIN_TRIM_SPAN)) return;
+    var cur = elReviewVideo.currentTime || 0;
+    state.trimStart = Math.max(0, Math.min(cur, state.trimEnd - MIN_TRIM_SPAN));
+    state.previewLoopActive = false;
+    updateTrimUI();
+  });
+
+  btnMarkEnd.addEventListener("click", function() {
+    if (!(state.trimDuration > MIN_TRIM_SPAN)) return;
+    var cur = elReviewVideo.currentTime || state.trimDuration;
+    state.trimEnd = Math.min(state.trimDuration, Math.max(cur, state.trimStart + MIN_TRIM_SPAN));
+    state.previewLoopActive = false;
+    updateTrimUI();
+  });
+
+  btnPreviewTrim.addEventListener("click", function() {
+    if (!(state.trimDuration > 0)) return;
+    state.previewLoopActive = true;
+    try {
+      elReviewVideo.currentTime = state.trimStart;
+      elReviewVideo.play();
+    } catch (e) {}
+  });
+
+  btnResetTrim.addEventListener("click", function() {
+    if (!(state.trimDuration > 0)) return;
+    state.trimStart = 0;
+    state.trimEnd = state.trimDuration;
+    state.previewLoopActive = false;
+    try { elReviewVideo.currentTime = 0; } catch (e) {}
+    updateTrimUI();
+  });
+
+  /* Contrôles caméra */
   btnStartCam.addEventListener("click", startCamera);
   btnRecord.addEventListener("click", beginRecordWithCountdown);
   btnStop.addEventListener("click", stopRecording);
@@ -892,6 +1445,10 @@
 
   btnRetake.addEventListener("click", function() {
     state.recordedBlob = null;
+    state.trimDuration = 0;
+    state.trimStart = 0;
+    state.trimEnd = 0;
+    state.previewLoopActive = false;
     elReviewVideo.pause();
     elReviewVideo.removeAttribute("src");
     elTimerDisplay.textContent = "00:00.0";
@@ -925,7 +1482,10 @@
     }
   });
 
-  window.addEventListener("resize", syncHeight);
+  window.addEventListener("resize", syncViewportToVideo);
+  window.addEventListener("orientationchange", function() {
+    setTimeout(syncViewportToVideo, 200);
+  });
   window.addEventListener("beforeunload", stopStream);
 
   postToStreamlit({ type: "streamlit:componentReady", apiVersion: 1 });
